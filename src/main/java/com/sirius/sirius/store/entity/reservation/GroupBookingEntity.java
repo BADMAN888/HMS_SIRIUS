@@ -1,5 +1,8 @@
 package com.sirius.sirius.store.entity.reservation;
 
+import com.sirius.sirius.store.entity.UserEntity;
+import com.sirius.sirius.store.entity.billing.CompanyEntity;
+import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -46,6 +49,28 @@ public class GroupBookingEntity {
 
     @Column(length = 1000)
     private String notes;
+
+    @Column(name = "adults")
+    private Integer adults;
+
+    @Column(name = "children")
+    private Integer children;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "manager_id")
+    private UserEntity manager;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_company_id")
+    private CompanyEntity sourceCompany;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "operator_company_id")
+    private CompanyEntity operatorCompany;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "rate_id")
+    private RateEntity rate;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
