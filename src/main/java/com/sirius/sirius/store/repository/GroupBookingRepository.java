@@ -9,11 +9,19 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.time.LocalDateTime;
+import java.util.List;
+import com.sirius.sirius.store.enums.ReservationStatus;
 
 public interface GroupBookingRepository extends JpaRepository<GroupBookingEntity, Long> {
     @Query(value = """
             select g from GroupBookingEntity g
             where (:hotelId is null or g.hotel.id = :hotelId)
+              and ((:ended = true
+                    and not exists (select r.id from ReservationEntity r where r.groupBooking = g and r.status in :activeStatuses)
+                    and exists (select r.id from ReservationEntity r where r.groupBooking = g and r.status = :completedStatus))
+                   or (:ended = false
+                    and exists (select r.id from ReservationEntity r where r.groupBooking = g and r.status in :activeStatuses)))
               and (:query = '' or lower(g.reference) like lower(concat('%', :query, '%'))
                    or lower(g.groupName) like lower(concat('%', :query, '%'))
                    or lower(coalesce(g.organizerName, '')) like lower(concat('%', :query, '%'))
@@ -25,6 +33,11 @@ public interface GroupBookingRepository extends JpaRepository<GroupBookingEntity
             countQuery = """
             select count(g) from GroupBookingEntity g
             where (:hotelId is null or g.hotel.id = :hotelId)
+              and ((:ended = true
+                    and not exists (select r.id from ReservationEntity r where r.groupBooking = g and r.status in :activeStatuses)
+                    and exists (select r.id from ReservationEntity r where r.groupBooking = g and r.status = :completedStatus))
+                   or (:ended = false
+                    and exists (select r.id from ReservationEntity r where r.groupBooking = g and r.status in :activeStatuses)))
               and (:query = '' or lower(g.reference) like lower(concat('%', :query, '%'))
                    or lower(g.groupName) like lower(concat('%', :query, '%'))
                    or lower(coalesce(g.organizerName, '')) like lower(concat('%', :query, '%'))
@@ -35,7 +48,11 @@ public interface GroupBookingRepository extends JpaRepository<GroupBookingEntity
             """)
     Page<GroupBookingEntity> search(@Param("hotelId") Long hotelId, @Param("query") String query,
             @Param("fromDate") java.time.LocalDateTime fromDate,
-            @Param("toDate") java.time.LocalDateTime toDate, Pageable pageable);
+            @Param("toDate") java.time.LocalDateTime toDate,
+            @Param("ended") boolean ended,
+            @Param("activeStatuses") List<ReservationStatus> activeStatuses,
+            @Param("completedStatus") ReservationStatus completedStatus,
+            Pageable pageable);
 
     @EntityGraph(attributePaths = {"hotel", "reservations"})
     Optional<GroupBookingEntity> findWithReservationsById(Long id);

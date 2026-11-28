@@ -86,8 +86,56 @@ public class GroupBookingService {
         return details(groupRepository.findWithReservationsById(group.getId()).orElseThrow());
     }
 
+    public GroupBookingResponse addReservations(Long groupId, GroupBookingAddReservationsRequest request) {
+        GroupBookingEntity group = groupRepository.findWithReservationsById(groupId)
+                .orElseThrow(() -> new NotFoundException("Групове бронювання не знайдено"));
+        if (!hotelAccess.canAccessHotel(group.getHotel().getId())) {
+            throw new ForbiddenException("Немає доступу до групи цього готелю");
+        }
+
+        Set<String> roomPeriodKeys = new HashSet<>();
+        for (GroupBookingRoomAddRequest room : request.reservations()) {
+            if (!room.checkOut().isAfter(room.checkIn())) {
+                throw new ConflictException("Дата виїзду має бути пізніше дати заїзду");
+            }
+            String periodKey = room.roomId() + ":" + room.checkIn() + ":" + room.checkOut();
+            if (!roomPeriodKeys.add(periodKey)) {
+                throw new ConflictException("У запиті повторюється номер на той самий період");
+            }
+            Set<Long> guestIds = room.guestIds() == null ? Set.of() : room.guestIds();
+            if (room.primaryGuestId() != null && !guestIds.contains(room.primaryGuestId())) {
+                throw new ConflictException("Основний гість має бути серед гостей бронювання");
+            }
+            if (guestIds.stream().anyMatch(id -> !profileRepository.existsByIdAndHotelId(id, group.getHotel().getId()))) {
+                throw new ForbiddenException("Профайли гостей мають належати вибраному готелю");
+            }
+            ReservationRequest reservationRequest = new ReservationRequest(
+                    room.roomId(), room.rateId(), room.paymentCategoryId(), room.primaryGuestId(), room.roomLocked(),
+                    guestIds, room.checkIn(), room.checkOut(), room.adults(), room.children(),
+                    com.sirius.sirius.store.enums.TaxStatus.RESIDENT, null, null, null, null,
+                    room.guestName(), null, null, false, false, false, false);
+            ReservationResponse created = reservationService.create(reservationRequest);
+            if (created.room().hotelId() == null || !created.room().hotelId().equals(group.getHotel().getId())) {
+                throw new ForbiddenException("Усі номери групи мають належати вибраному готелю");
+            }
+            ReservationEntity entity = reservationRepository.findById(created.id())
+                    .orElseThrow(() -> new NotFoundException("Створене бронювання не знайдено"));
+            entity.setGroupBooking(group);
+            group.getReservations().add(entity);
+        }
+
+        LocalDateTime firstCheckIn = group.getReservations().stream()
+                .map(ReservationEntity::getCheckIn).min(LocalDateTime::compareTo).orElse(group.getCheckIn());
+        LocalDateTime lastCheckOut = group.getReservations().stream()
+                .map(ReservationEntity::getCheckOut).max(LocalDateTime::compareTo).orElse(group.getCheckOut());
+        group.setCheckIn(firstCheckIn);
+        group.setCheckOut(lastCheckOut);
+        groupRepository.save(group);
+        return details(groupRepository.findWithReservationsById(groupId).orElseThrow());
+    }
+
     @Transactional(readOnly = true)
-    public GroupBookingPageResponse search(Long requestedHotelId, String query, LocalDate from, LocalDate to, int page, int size) {
+    public GroupBookingPageResponse search(Long requestedHotelId, String query, LocalDate from, LocalDate to, boolean ended, int page, int size) {
         Long hotelId = resolveHotel(requestedHotelId);
         if (from != null && to != null && to.isBefore(from)) throw new ConflictException("Перевірте період пошуку");
         LocalDateTime fromDate = from == null ? LocalDate.of(1, 1, 1).atStartOfDay() : from.atStartOfDay();
@@ -95,7 +143,8 @@ public class GroupBookingService {
                 ? LocalDate.of(9999, 12, 31).atTime(23, 59, 59, 999_999_999)
                 : to.plusDays(1).atStartOfDay();
         int safePage = Math.max(0, page), safeSize = Math.min(20, Math.max(1, size));
-        var result = groupRepository.search(hotelId, query == null ? "" : query.trim(), fromDate, toDate,
+        var result = groupRepository.search(hotelId, query == null ? "" : query.trim(), fromDate, toDate, ended,
+                List.of(ReservationStatus.RESERVED, ReservationStatus.IN_HOUSE), ReservationStatus.COMPLETED,
                 PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "checkIn").and(Sort.by(Sort.Direction.DESC, "id"))));
         List<Long> groupIds = result.getContent().stream().map(GroupBookingEntity::getId).toList();
         List<ReservationEntity> reservations = groupIds.isEmpty() ? List.of() : reservationRepository.findAllByGroupBooking_IdIn(groupIds);

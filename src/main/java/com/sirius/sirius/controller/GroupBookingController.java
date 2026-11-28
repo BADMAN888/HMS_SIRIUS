@@ -1,6 +1,7 @@
 package com.sirius.sirius.controller;
 
 import com.sirius.sirius.dto.GroupBookingCreateRequest;
+import com.sirius.sirius.dto.GroupBookingAddReservationsRequest;
 import com.sirius.sirius.dto.GroupBookingPageResponse;
 import com.sirius.sirius.dto.GroupBookingResponse;
 import com.sirius.sirius.service.reservation.GroupBookingService;
@@ -36,14 +37,23 @@ public class GroupBookingController {
             @RequestParam(required = false) String query,
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to,
+            @RequestParam(defaultValue = "false") boolean ended,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(service.search(hotelId, query, from, to, page, size));
+        return ResponseEntity.ok(service.search(hotelId, query, from, to, ended, page, size));
     }
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")
     @GetMapping("/{id}")
     public ResponseEntity<GroupBookingResponse> get(@PathVariable @Positive Long id) {
         return ResponseEntity.ok(service.get(id));
+    }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @PostMapping("/{id}/reservations")
+    public ResponseEntity<GroupBookingResponse> addReservations(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody GroupBookingAddReservationsRequest request) {
+        return ResponseEntity.ok(service.addReservations(id, request));
     }
 }
