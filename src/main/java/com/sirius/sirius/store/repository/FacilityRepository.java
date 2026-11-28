@@ -1,6 +1,6 @@
 package com.sirius.sirius.store.repository;
 
-import com.sirius.sirius.store.entity.biling.FacilityEntity;
+import com.sirius.sirius.store.entity.billing.FacilityEntity;
 import com.sirius.sirius.store.enums.FacilityType;
 import com.sirius.sirius.store.enums.TaxStatus;
 import jakarta.persistence.LockModeType;

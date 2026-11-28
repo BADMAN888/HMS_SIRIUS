@@ -1,7 +1,7 @@
 package com.sirius.sirius.mappers;
 
 import com.sirius.sirius.dto.AccrualResponse;
-import com.sirius.sirius.store.entity.biling.AccrualEntity;
+import com.sirius.sirius.store.entity.billing.AccrualEntity;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

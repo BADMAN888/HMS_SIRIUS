@@ -1,6 +1,6 @@
 package com.sirius.sirius.store.repository;
 
-import com.sirius.sirius.store.entity.biling.CashRegisterReportEntity;
+import com.sirius.sirius.store.entity.billing.CashRegisterReportEntity;
 import com.sirius.sirius.store.enums.CashReportType;
 import org.springframework.data.jpa.repository.JpaRepository;
 

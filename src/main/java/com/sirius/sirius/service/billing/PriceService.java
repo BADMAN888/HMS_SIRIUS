@@ -2,12 +2,12 @@ package com.sirius.sirius.service.billing;
 
 import com.sirius.sirius.dto.PriceRequest;
 import com.sirius.sirius.dto.PriceResponse;
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.NotFoundException;
-import com.sirius.sirius.exeption.ValidationException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.NotFoundException;
+import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.mappers.PriceMapper;
-import com.sirius.sirius.store.entity.biling.PriceEntity;
-import com.sirius.sirius.store.entity.biling.RateEntity;
+import com.sirius.sirius.store.entity.billing.PriceEntity;
+import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.repository.PriceRepository;
 import com.sirius.sirius.store.repository.RateRepository;
 import lombok.RequiredArgsConstructor;

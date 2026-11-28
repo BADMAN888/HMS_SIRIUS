@@ -9,7 +9,7 @@ import com.sirius.sirius.dto.ProfileResponse;
 import com.sirius.sirius.dto.ReservationResponse;
 import com.sirius.sirius.dto.HotelResponse;
 import com.sirius.sirius.dto.RoomCategoryResponse;
-import com.sirius.sirius.exeption.ValidationException;
+import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.service.hotel.HotelService;
 import com.sirius.sirius.service.hotel.RoomCategoryService;
 import com.sirius.sirius.service.reservation.ReservationService;

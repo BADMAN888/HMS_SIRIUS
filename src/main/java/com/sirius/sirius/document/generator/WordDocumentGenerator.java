@@ -4,7 +4,7 @@ import com.deepoove.poi.XWPFTemplate;
 import com.sirius.sirius.document.dto.DocumentData;
 import com.sirius.sirius.document.model.DocumentFormat;
 import com.sirius.sirius.document.model.DocumentType;
-import com.sirius.sirius.exeption.ValidationException;
+import com.sirius.sirius.exception.ValidationException;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;

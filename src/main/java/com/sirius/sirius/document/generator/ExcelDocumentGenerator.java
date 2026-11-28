@@ -3,7 +3,7 @@ package com.sirius.sirius.document.generator;
 import com.sirius.sirius.document.dto.DocumentData;
 import com.sirius.sirius.document.model.DocumentFormat;
 import com.sirius.sirius.document.model.DocumentType;
-import com.sirius.sirius.exeption.ValidationException;
+import com.sirius.sirius.exception.ValidationException;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;

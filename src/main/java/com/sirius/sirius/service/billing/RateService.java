@@ -2,9 +2,9 @@ package com.sirius.sirius.service.billing;
 
 import com.sirius.sirius.dto.RateRequest;
 import com.sirius.sirius.dto.RateResponse;
-import com.sirius.sirius.exeption.NotFoundException;
+import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.mappers.RateMapper;
-import com.sirius.sirius.store.entity.biling.RateEntity;
+import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
 import com.sirius.sirius.store.repository.RateRepository;
 import com.sirius.sirius.store.repository.RoomCategoryRepository;

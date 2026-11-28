@@ -1,9 +1,9 @@
 package com.sirius.sirius.service.reservation;
 
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.NotFoundException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.service.billing.FolioService;
-import com.sirius.sirius.store.entity.biling.FolioEntity;
+import com.sirius.sirius.store.entity.billing.FolioEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.enums.FolioStatus;
@@ -13,7 +13,7 @@ import com.sirius.sirius.store.enums.RoomStatus;
 import com.sirius.sirius.store.repository.ReservationRepository;
 import com.sirius.sirius.store.repository.FolioRepository;
 import com.sirius.sirius.store.repository.AccrualRepository;
-import com.sirius.sirius.store.entity.biling.AccrualEntity;
+import com.sirius.sirius.store.entity.billing.AccrualEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

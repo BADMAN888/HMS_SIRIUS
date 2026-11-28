@@ -1,9 +1,9 @@
 package com.sirius.sirius.service.reservation;
 
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.ReservationConflictException;
-import com.sirius.sirius.exeption.ValidationException;
-import com.sirius.sirius.store.entity.biling.RateEntity;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ReservationConflictException;
+import com.sirius.sirius.exception.ValidationException;
+import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.enums.ReservationStatus;
 import com.sirius.sirius.store.repository.ReservationRepository;

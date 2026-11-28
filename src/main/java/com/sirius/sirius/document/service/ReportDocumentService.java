@@ -3,7 +3,7 @@ package com.sirius.sirius.document.service;
 import com.sirius.sirius.document.dto.GeneratedDocument;
 import com.sirius.sirius.document.dto.ReportDocumentRequest;
 import com.sirius.sirius.document.model.DocumentFormat;
-import com.sirius.sirius.exeption.ValidationException;
+import com.sirius.sirius.exception.ValidationException;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;

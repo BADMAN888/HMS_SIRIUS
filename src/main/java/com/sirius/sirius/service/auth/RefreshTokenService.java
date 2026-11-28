@@ -1,7 +1,7 @@
 
 package com.sirius.sirius.service.auth;
 
-import com.sirius.sirius.exeption.UnauthorizedException;
+import com.sirius.sirius.exception.UnauthorizedException;
 import com.sirius.sirius.store.entity.RefreshTokenEntity;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.repository.RefreshTokenRepository;

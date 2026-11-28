@@ -1,9 +1,9 @@
 package com.sirius.sirius.service.reservation;
 
 import com.sirius.sirius.dto.*;
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.ForbiddenException;
-import com.sirius.sirius.exeption.NotFoundException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ForbiddenException;
+import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.reservation.GroupBookingEntity;
@@ -149,7 +149,7 @@ public class GroupBookingService {
         List<Long> groupIds = result.getContent().stream().map(GroupBookingEntity::getId).toList();
         List<ReservationEntity> reservations = groupIds.isEmpty() ? List.of() : reservationRepository.findAllByGroupBooking_IdIn(groupIds);
         List<Long> reservationIds = reservations.stream().map(ReservationEntity::getId).toList();
-        List<com.sirius.sirius.store.entity.biling.FolioEntity> folios = reservationIds.isEmpty() ? List.of() : folioRepository.findAllByReservationIdIn(reservationIds);
+        List<com.sirius.sirius.store.entity.billing.FolioEntity> folios = reservationIds.isEmpty() ? List.of() : folioRepository.findAllByReservationIdIn(reservationIds);
         var reservationGroups = reservations.stream().collect(java.util.stream.Collectors.groupingBy(item -> item.getGroupBooking().getId()));
         var folioGroups = folios.stream().filter(item -> item.getReservation() != null)
                 .collect(java.util.stream.Collectors.groupingBy(item -> item.getReservation().getId()));

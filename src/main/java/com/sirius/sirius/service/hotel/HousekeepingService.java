@@ -4,8 +4,8 @@ import com.sirius.sirius.dto.HousekeepingPlanGenerateRequest;
 import com.sirius.sirius.dto.HousekeepingPlanResponse;
 import com.sirius.sirius.dto.HousekeepingTaskResponse;
 import com.sirius.sirius.dto.HousekeepingTaskUpdateRequest;
-import com.sirius.sirius.exeption.ForbiddenException;
-import com.sirius.sirius.exeption.NotFoundException;
+import com.sirius.sirius.exception.ForbiddenException;
+import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.hotel.HousekeepingPlanEntity;
 import com.sirius.sirius.store.entity.hotel.HousekeepingTaskEntity;
@@ -190,7 +190,7 @@ public class HousekeepingService {
             throw new ForbiddenException("You cannot access this hotel's housekeeping plan");
         }
         if (request.attendantNumber() > task.getPlan().getAttendantCount()) {
-            throw new com.sirius.sirius.exeption.ValidationException("Attendant number is outside the prepared team size");
+            throw new com.sirius.sirius.exception.ValidationException("Attendant number is outside the prepared team size");
         }
         task.setAttendantNumber(request.attendantNumber());
         task.setStatus(request.status());

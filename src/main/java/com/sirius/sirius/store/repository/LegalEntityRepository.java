@@ -1,6 +1,6 @@
 package com.sirius.sirius.store.repository;
 
-import com.sirius.sirius.store.entity.biling.LegalEntityEntity;
+import com.sirius.sirius.store.entity.billing.LegalEntityEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;

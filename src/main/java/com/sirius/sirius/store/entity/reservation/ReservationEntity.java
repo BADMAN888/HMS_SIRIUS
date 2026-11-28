@@ -1,9 +1,9 @@
 
 package com.sirius.sirius.store.entity.reservation;
 
-import com.sirius.sirius.store.entity.biling.CompanyEntity;
-import com.sirius.sirius.store.entity.biling.FolioEntity;
-import com.sirius.sirius.store.entity.biling.RateEntity;
+import com.sirius.sirius.store.entity.billing.CompanyEntity;
+import com.sirius.sirius.store.entity.billing.FolioEntity;
+import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.enums.ReservationStatus;

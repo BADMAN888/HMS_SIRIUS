@@ -2,7 +2,7 @@ package com.sirius.sirius.mappers;
 
 import com.sirius.sirius.dto.FacilityRequest;
 import com.sirius.sirius.dto.FacilityResponse;
-import com.sirius.sirius.store.entity.biling.FacilityEntity;
+import com.sirius.sirius.store.entity.billing.FacilityEntity;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;

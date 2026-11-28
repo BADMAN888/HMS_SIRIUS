@@ -2,7 +2,7 @@ package com.sirius.sirius.mappers;
 
 import com.sirius.sirius.dto.RateRequest;
 import com.sirius.sirius.dto.RateResponse;
-import com.sirius.sirius.store.entity.biling.RateEntity;
+import com.sirius.sirius.store.entity.billing.RateEntity;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;

@@ -2,8 +2,8 @@ package com.sirius.sirius.service.hotel;
 
 import com.sirius.sirius.dto.RoomCategoryRequest;
 import com.sirius.sirius.dto.RoomCategoryResponse;
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.NotFoundException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.mappers.RoomCategoryMapper;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;

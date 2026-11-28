@@ -1,6 +1,6 @@
 package com.sirius.sirius.store.entity.hotel;
 
-import com.sirius.sirius.store.entity.biling.LegalEntityEntity;
+import com.sirius.sirius.store.entity.billing.LegalEntityEntity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

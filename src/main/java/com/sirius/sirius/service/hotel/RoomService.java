@@ -4,8 +4,8 @@ import com.sirius.sirius.dto.RoomRequest;
 import com.sirius.sirius.dto.RoomResponse;
 import com.sirius.sirius.dto.RoomCleanlinessRequest;
 import com.sirius.sirius.dto.RoomStatusRequest;
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.NotFoundException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.mappers.RoomMapper;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
@@ -240,7 +240,7 @@ public class RoomService {
                 );
 
         if (!hotelAccess.canAccessHotel(room.getHotel().getId())) {
-            throw new com.sirius.sirius.exeption.ForbiddenException("Немає доступу до готелю цього номера");
+            throw new com.sirius.sirius.exception.ForbiddenException("Немає доступу до готелю цього номера");
         }
 
         return roomMapper.toResponse(room);

@@ -1,12 +1,12 @@
 package com.sirius.sirius.service.reservation;
 
 import com.sirius.sirius.dto.ReservationIncludedBreakfastResponse;
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.NotFoundException;
-import com.sirius.sirius.exeption.ValidationException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.NotFoundException;
+import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationIncludedBreakfastEntity;
-import com.sirius.sirius.store.entity.biling.ServiceComponentEntity;
+import com.sirius.sirius.store.entity.billing.ServiceComponentEntity;
 import com.sirius.sirius.store.enums.ComponentQuantityBasis;
 import com.sirius.sirius.store.enums.FacilityType;
 import com.sirius.sirius.store.repository.ReservationIncludedBreakfastRepository;

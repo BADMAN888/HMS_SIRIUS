@@ -1,7 +1,7 @@
 package com.sirius.sirius.security;
 
 
-import com.sirius.sirius.exeption.ErrorResponse;
+import com.sirius.sirius.exception.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;

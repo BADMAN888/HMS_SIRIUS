@@ -2,7 +2,7 @@
 package com.sirius.sirius.mappers;
 
 import com.sirius.sirius.dto.PaymentResponse;
-import com.sirius.sirius.store.entity.biling.PaymentEntity;
+import com.sirius.sirius.store.entity.billing.PaymentEntity;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

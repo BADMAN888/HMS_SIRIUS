@@ -1,7 +1,7 @@
 
 package com.sirius.sirius.store.repository;
 
-import com.sirius.sirius.store.entity.biling.BalanceAccountEntity;
+import com.sirius.sirius.store.entity.billing.BalanceAccountEntity;
 import com.sirius.sirius.store.enums.BalanceAccountStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;

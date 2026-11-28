@@ -1,7 +1,7 @@
 
 package com.sirius.sirius.store.repository;
 
-import com.sirius.sirius.store.entity.biling.FolioStatusHistoryEntity;
+import com.sirius.sirius.store.entity.billing.FolioStatusHistoryEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;

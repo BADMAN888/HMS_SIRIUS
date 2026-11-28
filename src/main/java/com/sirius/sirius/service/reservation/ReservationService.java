@@ -6,11 +6,11 @@ import com.sirius.sirius.dto.ReservationCheckOutResponse;
 import com.sirius.sirius.dto.ReservationRequest;
 import com.sirius.sirius.dto.ReservationGuestsRequest;
 import com.sirius.sirius.dto.ReservationResponse;
-import com.sirius.sirius.exeption.NotFoundException;
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.ValidationException;
+import com.sirius.sirius.exception.NotFoundException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.mappers.ReservationMapper;
-import com.sirius.sirius.store.entity.biling.RateEntity;
+import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.entity.reservation.ProfileEntity;
@@ -302,8 +302,8 @@ public class ReservationService {
 
     private void recordReservationChanges(ReservationEntity reservation, ReservationRequest request, RoomEntity room,
                                          RateEntity rate, RoomCategoryEntity paymentCategory,
-                                         com.sirius.sirius.store.entity.biling.CompanyEntity sourceCompany,
-                                         com.sirius.sirius.store.entity.biling.CompanyEntity operatorCompany,
+                                         com.sirius.sirius.store.entity.billing.CompanyEntity sourceCompany,
+                                         com.sirius.sirius.store.entity.billing.CompanyEntity operatorCompany,
                                          Set<ProfileEntity> guests, ProfileEntity primaryGuest,
                                          String guestName, String guestPhone, String guestEmail) {
         historyService.record(reservation, "UPDATED", "checkIn", reservation.getCheckIn(), request.checkIn());
@@ -344,7 +344,7 @@ public class ReservationService {
         return validationService.findPaymentCategory(categoryId).getName();
     }
 
-    private String companyName(com.sirius.sirius.store.entity.biling.CompanyEntity company) {
+    private String companyName(com.sirius.sirius.store.entity.billing.CompanyEntity company) {
         return company == null ? null : company.getLegalEntity().getShortName();
     }
 

@@ -1,12 +1,12 @@
 package com.sirius.sirius.service.billing;
 
 import com.sirius.sirius.dto.CashServiceOperationRequest;
-import com.sirius.sirius.exeption.ConflictException;
+import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.store.entity.UserEntity;
-import com.sirius.sirius.store.entity.biling.CashOperationEntity;
-import com.sirius.sirius.store.entity.biling.CashRegisterEntity;
-import com.sirius.sirius.store.entity.biling.CashRegisterShiftEntity;
-import com.sirius.sirius.store.entity.biling.LegalEntityEntity;
+import com.sirius.sirius.store.entity.billing.CashOperationEntity;
+import com.sirius.sirius.store.entity.billing.CashRegisterEntity;
+import com.sirius.sirius.store.entity.billing.CashRegisterShiftEntity;
+import com.sirius.sirius.store.entity.billing.LegalEntityEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.enums.CashShiftStatus;
 import com.sirius.sirius.store.enums.Role;

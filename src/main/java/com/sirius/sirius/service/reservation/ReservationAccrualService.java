@@ -1,17 +1,17 @@
 package com.sirius.sirius.service.reservation;
 
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.NotFoundException;
-import com.sirius.sirius.exeption.ValidationException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.NotFoundException;
+import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.dto.ReservationRequest;
 import com.sirius.sirius.dto.RateQuoteItem;
 import com.sirius.sirius.dto.RateQuoteResponse;
 import com.sirius.sirius.service.billing.FacilityPriceService;
 import com.sirius.sirius.service.billing.PriceService;
-import com.sirius.sirius.store.entity.biling.AccrualEntity;
-import com.sirius.sirius.store.entity.biling.FacilityEntity;
-import com.sirius.sirius.store.entity.biling.ServiceComponentEntity;
-import com.sirius.sirius.store.entity.biling.RateEntity;
+import com.sirius.sirius.store.entity.billing.AccrualEntity;
+import com.sirius.sirius.store.entity.billing.FacilityEntity;
+import com.sirius.sirius.store.entity.billing.ServiceComponentEntity;
+import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.enums.AccrualSource;

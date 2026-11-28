@@ -2,10 +2,10 @@ package com.sirius.sirius.service.auth;
 
 import com.sirius.sirius.dto.AdminUserRequest;
 import com.sirius.sirius.dto.AdminUserResponse;
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.ForbiddenException;
-import com.sirius.sirius.exeption.NotFoundException;
-import com.sirius.sirius.exeption.UnauthorizedException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ForbiddenException;
+import com.sirius.sirius.exception.NotFoundException;
+import com.sirius.sirius.exception.UnauthorizedException;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.enums.Role;

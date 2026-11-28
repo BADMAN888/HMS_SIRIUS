@@ -2,7 +2,7 @@
 package com.sirius.sirius.mappers;
 
 import com.sirius.sirius.dto.BalanceAccountResponse;
-import com.sirius.sirius.store.entity.biling.BalanceAccountEntity;
+import com.sirius.sirius.store.entity.billing.BalanceAccountEntity;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

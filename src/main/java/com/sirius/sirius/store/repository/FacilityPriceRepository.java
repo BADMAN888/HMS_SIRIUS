@@ -1,7 +1,7 @@
 
 package com.sirius.sirius.store.repository;
 
-import com.sirius.sirius.store.entity.biling.FacilityPriceEntity;
+import com.sirius.sirius.store.entity.billing.FacilityPriceEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

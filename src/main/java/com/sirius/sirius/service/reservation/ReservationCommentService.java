@@ -3,7 +3,7 @@ package com.sirius.sirius.service.reservation;
 
 import com.sirius.sirius.dto.ReservationCommentRequest;
 import com.sirius.sirius.dto.ReservationCommentResponse;
-import com.sirius.sirius.exeption.NotFoundException;
+import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.mappers.ReservationCommentMapper;
 import com.sirius.sirius.store.entity.reservation.ReservationCommentEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;

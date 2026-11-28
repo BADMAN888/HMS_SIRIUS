@@ -1,6 +1,6 @@
 package com.sirius.sirius.store.repository;
 
-import com.sirius.sirius.store.entity.biling.CashOperationEntity;
+import com.sirius.sirius.store.entity.billing.CashOperationEntity;
 import com.sirius.sirius.store.enums.CashOperationType;
 import com.sirius.sirius.store.enums.PaymentMethod;
 import org.springframework.data.jpa.repository.JpaRepository;

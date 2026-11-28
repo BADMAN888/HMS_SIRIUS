@@ -1,7 +1,7 @@
 
 package com.sirius.sirius.store.repository;
 
-import com.sirius.sirius.store.entity.biling.FolioEntity;
+import com.sirius.sirius.store.entity.billing.FolioEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;

@@ -1,6 +1,6 @@
 package com.sirius.sirius.store.repository;
 
-import com.sirius.sirius.store.entity.biling.CashRegisterShiftEntity;
+import com.sirius.sirius.store.entity.billing.CashRegisterShiftEntity;
 import com.sirius.sirius.store.enums.CashShiftStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;

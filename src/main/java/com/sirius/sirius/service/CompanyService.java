@@ -2,11 +2,11 @@ package com.sirius.sirius.service;
 
 import com.sirius.sirius.dto.CompanyRequest;
 import com.sirius.sirius.dto.CompanyResponse;
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.NotFoundException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.mappers.CompanyMapper;
-import com.sirius.sirius.store.entity.biling.CompanyEntity;
-import com.sirius.sirius.store.entity.biling.LegalEntityEntity;
+import com.sirius.sirius.store.entity.billing.CompanyEntity;
+import com.sirius.sirius.store.entity.billing.LegalEntityEntity;
 import com.sirius.sirius.store.repository.CompanyRepository;
 import com.sirius.sirius.store.repository.LegalEntityRepository;
 import lombok.RequiredArgsConstructor;

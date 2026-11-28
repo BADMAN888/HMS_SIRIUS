@@ -2,9 +2,9 @@ package com.sirius.sirius.service.auth;
 
 import com.sirius.sirius.dto.auth.AuthRequest;
 import com.sirius.sirius.dto.auth.AuthResponse;
-import com.sirius.sirius.exeption.ConflictException;
-import com.sirius.sirius.exeption.UnauthorizedException;
-import com.sirius.sirius.exeption.ForbiddenException;
+import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.UnauthorizedException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.store.entity.RefreshTokenEntity;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.enums.Role;

@@ -1,7 +1,7 @@
 package com.sirius.sirius.mappers;
 
 import com.sirius.sirius.dto.ServiceComponentResponse;
-import com.sirius.sirius.store.entity.biling.ServiceComponentEntity;
+import com.sirius.sirius.store.entity.billing.ServiceComponentEntity;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

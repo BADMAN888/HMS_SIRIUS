@@ -1,7 +1,7 @@
 
 package com.sirius.sirius.store.entity.reservation;
 
-import com.sirius.sirius.store.entity.biling.CustomerEntity;
+import com.sirius.sirius.store.entity.billing.CustomerEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.enums.Gender;
 import com.sirius.sirius.store.enums.Nationality;

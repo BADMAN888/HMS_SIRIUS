@@ -4,7 +4,7 @@ import com.sirius.sirius.dto.ReservationCheckInResponse;
 import com.sirius.sirius.dto.ReservationCheckOutResponse;
 import com.sirius.sirius.dto.ReservationRequest;
 import com.sirius.sirius.dto.ReservationResponse;
-import com.sirius.sirius.store.entity.biling.FolioEntity;
+import com.sirius.sirius.store.entity.billing.FolioEntity;
 import com.sirius.sirius.store.entity.reservation.ProfileEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import org.mapstruct.Mapper;

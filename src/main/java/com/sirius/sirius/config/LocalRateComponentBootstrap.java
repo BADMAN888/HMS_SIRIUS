@@ -1,8 +1,8 @@
 package com.sirius.sirius.config;
 
-import com.sirius.sirius.store.entity.biling.FacilityEntity;
-import com.sirius.sirius.store.entity.biling.RateEntity;
-import com.sirius.sirius.store.entity.biling.ServiceComponentEntity;
+import com.sirius.sirius.store.entity.billing.FacilityEntity;
+import com.sirius.sirius.store.entity.billing.RateEntity;
+import com.sirius.sirius.store.entity.billing.ServiceComponentEntity;
 import com.sirius.sirius.store.enums.ComponentPriceSource;
 import com.sirius.sirius.store.enums.ComponentQuantityBasis;
 import com.sirius.sirius.store.enums.FacilityType;
