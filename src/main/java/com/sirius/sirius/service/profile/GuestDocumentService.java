@@ -12,6 +12,7 @@ import com.sirius.sirius.store.entity.reservation.ProfileEntity;
 import com.sirius.sirius.store.repository.GuestDocumentRepository;
 import com.sirius.sirius.store.repository.ProfileRepository;
 import com.sirius.sirius.security.HotelAccessService;
+import com.sirius.sirius.security.DocumentNumberCrypto;
 import com.sirius.sirius.exception.ForbiddenException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ public class GuestDocumentService {
     private final ProfileRepository profileRepository;
     private final GuestDocumentMapper guestDocumentMapper;
     private final HotelAccessService hotelAccess;
+    private final DocumentNumberCrypto documentNumberCrypto;
 
     public GuestDocumentResponse getById(Long id) {
         GuestDocumentEntity document = findDocument(id);
@@ -37,10 +39,11 @@ public class GuestDocumentService {
     }
 
     public List<GuestDocumentResponse> getAll() {
-        return guestDocumentRepository.findAll()
-                .stream()
-                .filter(document -> hotelAccess.isAdmin() || document.getProfile().getHotel() != null
-                        && hotelAccess.canAccessHotel(document.getProfile().getHotel().getId()))
+        Long hotelId = hotelAccess.currentHotelId();
+        List<GuestDocumentEntity> documents = hotelAccess.isAdmin()
+                ? guestDocumentRepository.findAll()
+                : hotelId == null ? List.of() : guestDocumentRepository.findAllByProfile_Hotel_Id(hotelId);
+        return documents.stream()
                 .map(guestDocumentMapper::toResponse)
                 .toList();
     }
@@ -50,9 +53,6 @@ public class GuestDocumentService {
             Long profileId,
             GuestDocumentRequest request
     ) {
-        validateDates(request);
-        validateUniqueDocument(request, null);
-
         ProfileEntity profile = profileRepository.findById(profileId)
                 .orElseThrow(() ->
                         new NotFoundException(
@@ -60,11 +60,15 @@ public class GuestDocumentService {
                         )
                 );
         ensureProfileAccess(profile);
+        validateDates(request);
+        validateUniqueDocument(request, profile.getHotel() == null ? null : profile.getHotel().getId(), null);
 
         GuestDocumentEntity document =
                 guestDocumentMapper.toEntity(request);
 
         document.setProfile(profile);
+        document.setHotel(profile.getHotel());
+        document.setDocumentNumberHash(documentNumberCrypto.hash(request.documentNumber()));
         profile.getGuestDocuments().add(document);
 
         GuestDocumentEntity savedDocument =
@@ -83,9 +87,12 @@ public class GuestDocumentService {
         GuestDocumentEntity document = findDocument(id);
         ensureProfileAccess(document.getProfile());
 
-        validateUniqueDocument(request, document);
+        Long hotelId = document.getProfile().getHotel() == null ? null : document.getProfile().getHotel().getId();
+        validateUniqueDocument(request, hotelId, document);
 
         guestDocumentMapper.updateEntity(request, document);
+        document.setHotel(document.getProfile().getHotel());
+        document.setDocumentNumberHash(documentNumberCrypto.hash(request.documentNumber()));
 
         GuestDocumentEntity updatedDocument =
                 guestDocumentRepository.save(document);
@@ -130,23 +137,27 @@ public class GuestDocumentService {
 
     private void validateUniqueDocument(
             GuestDocumentRequest request,
+            Long hotelId,
             GuestDocumentEntity existingDocument
     ) {
+        if (hotelId == null) return;
         boolean documentExists;
 
         if (existingDocument == null) {
             documentExists =
                     guestDocumentRepository
-                            .existsByDocumentTypeAndDocumentNumber(
+                            .existsByHotel_IdAndDocumentTypeAndDocumentNumberHash(
+                                    hotelId,
                                     request.documentType(),
-                                    request.documentNumber()
+                                    documentNumberCrypto.hash(request.documentNumber())
                             );
         } else {
             documentExists =
                     guestDocumentRepository
-                            .existsByDocumentTypeAndDocumentNumberAndIdNot(
+                            .existsByHotel_IdAndDocumentTypeAndDocumentNumberHashAndIdNot(
+                                    hotelId,
                                     request.documentType(),
-                                    request.documentNumber(),
+                                    documentNumberCrypto.hash(request.documentNumber()),
                                     existingDocument.getId()
                             );
         }
@@ -155,8 +166,6 @@ public class GuestDocumentService {
             throw new ConflictException(
                     "Guest document with type "
                             + request.documentType()
-                            + " and number "
-                            + request.documentNumber()
                             + " already exists"
             );
         }

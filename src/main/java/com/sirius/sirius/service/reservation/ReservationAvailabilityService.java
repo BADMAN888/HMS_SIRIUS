@@ -46,58 +46,13 @@ public class ReservationAvailabilityService {
             Integer adults,
             Integer children,
             LocalDateTime checkIn,
-            LocalDateTime checkOut
-    ) {
-        validateForUpdate(
-                reservationId,
-                room,
-                rate,
-                adults,
-                children,
-                checkIn,
-                checkOut,
-                false
-        );
-    }
-
-    public void validateForUpdate(
-            Long reservationId,
-            RoomEntity room,
-            RateEntity rate,
-            Integer adults,
-            Integer children,
-            LocalDateTime checkIn,
             LocalDateTime checkOut,
-            boolean allowInactiveRate
-    ) {
-        validateForUpdate(
-                reservationId,
-                room,
-                rate,
-                adults,
-                children,
-                checkIn,
-                checkOut,
-                allowInactiveRate,
-                false
-        );
-    }
-
-    public void validateForUpdate(
-            Long reservationId,
-            RoomEntity room,
-            RateEntity rate,
-            Integer adults,
-            Integer children,
-            LocalDateTime checkIn,
-            LocalDateTime checkOut,
-            boolean allowInactiveRate,
-            boolean allowUnlockedReservationReassignment
+            ReservationAvailabilityOptions options
     ) {
         validateDates(checkIn, checkOut);
         validateRoomCategoryHotel(room);
 
-        if (!allowInactiveRate) {
+        if (!options.allowInactiveRate()) {
             validateRate(rate);
         }
 
@@ -105,7 +60,7 @@ public class ReservationAvailabilityService {
         validateOccupancy(room, adults, children);
         validateRoomUnavailability(room.getId(), checkIn, checkOut);
 
-        if (!allowUnlockedReservationReassignment) {
+        if (!options.allowUnlockedReservationReassignment()) {
             validateRoomAvailabilityExceptCurrent(
                     reservationId,
                     room.getId(),

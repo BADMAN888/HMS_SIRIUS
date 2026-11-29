@@ -39,6 +39,9 @@ public class BalanceTransactionEntity {
     @Column(length = 500)
     private String description;
 
+    @Column(name = "idempotency_key", length = 64, unique = true)
+    private String idempotencyKey;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reservation_id")
     private ReservationEntity reservation;

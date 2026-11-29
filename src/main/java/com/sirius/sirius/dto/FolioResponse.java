@@ -15,6 +15,8 @@ public record FolioResponse(
 
         Long reservationId,
 
+        Long groupBookingId,
+
         Long recipientId,
 
         Long payerId,

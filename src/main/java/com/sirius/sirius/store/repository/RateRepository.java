@@ -12,6 +12,10 @@ import java.util.Optional;
 
 public interface RateRepository extends JpaRepository<RateEntity, Long> {
 
+    boolean existsByCategory_IdAndName(Long categoryId, String name);
+
+    boolean existsByCategory_IdAndNameAndIdNot(Long categoryId, String name, Long id);
+
     boolean existsByIdAndCategory_Hotel_Id(Long id, Long hotelId);
 
     java.util.List<RateEntity> findAllByCategory_Hotel_Id(Long hotelId);

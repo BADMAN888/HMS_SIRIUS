@@ -3,8 +3,8 @@ spring:
     compose:
       enabled: false
   datasource:
-    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:HMS_sirius}}
-    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:HMS_sirius}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:}}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -17,11 +17,8 @@ spring:
     baseline-on-migrate: true
     baseline-version: 0
 
-logging:
-  level:
-    org.hibernate.SQL: DEBUG
-    org.hibernate.orm.jdbc.bind: TRACE
-
 app:
+  swagger:
+    enabled: ${APP_SWAGGER_ENABLED:true}
   bootstrap-rate-components:
     enabled: true

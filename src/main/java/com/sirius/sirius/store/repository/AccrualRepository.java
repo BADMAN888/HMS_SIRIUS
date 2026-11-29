@@ -21,6 +21,8 @@ public interface AccrualRepository extends JpaRepository<AccrualEntity, Long> {
 
     List<AccrualEntity> findAllByReservationId(Long reservationId);
 
+    List<AccrualEntity> findAllByReservationIdIn(List<Long> reservationIds);
+
     List<AccrualEntity> findAllByHotelIdAndFolioIsNull(Long hotelId);
 
     List<AccrualEntity> findAllByReservationIdAndFolioIsNull(

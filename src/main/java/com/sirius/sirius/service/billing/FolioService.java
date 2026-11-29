@@ -5,9 +5,7 @@ import com.sirius.sirius.dto.FolioRequest;
 import com.sirius.sirius.dto.FolioPartiesRequest;
 import com.sirius.sirius.dto.FolioResponse;
 import com.sirius.sirius.exception.ConflictException;
-import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
-import com.sirius.sirius.exception.UnauthorizedException;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.mappers.FolioMapper;
 import com.sirius.sirius.store.entity.UserEntity;
@@ -19,7 +17,6 @@ import com.sirius.sirius.store.entity.billing.LegalEntityEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.enums.FolioStatus;
-import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.AccrualRepository;
 import com.sirius.sirius.store.repository.CustomerRepository;
 import com.sirius.sirius.store.repository.FolioRepository;
@@ -28,10 +25,9 @@ import com.sirius.sirius.store.repository.HotelRepository;
 import com.sirius.sirius.store.repository.ReservationRepository;
 import com.sirius.sirius.store.repository.LegalEntityRepository;
 import com.sirius.sirius.security.HotelAccessService;
+import com.sirius.sirius.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,6 +51,7 @@ public class FolioService {
     private final LegalEntityRepository legalEntityRepository;
     private final HotelAccessService hotelAccess;
     private final Clock clock;
+    private final CurrentUser currentUser;
 
     public FolioResponse create(FolioRequest request) {
         HotelEntity hotel = findHotel(request.hotelId());
@@ -125,9 +122,11 @@ public class FolioService {
 
     @Transactional(readOnly = true)
     public List<FolioResponse> getAll() {
-        return folioRepository.findAll()
-                .stream()
-                .filter(folio -> hotelAccess.canAccessHotel(folio.getHotel().getId()))
+        Long hotelId = hotelAccess.currentHotelId();
+        List<FolioEntity> folios = hotelAccess.isAdmin()
+                ? folioRepository.findAll()
+                : hotelId == null ? List.of() : folioRepository.findAllByHotelId(hotelId);
+        return folios.stream()
                 .map(folioMapper::toResponse)
                 .toList();
     }
@@ -248,7 +247,9 @@ public class FolioService {
     }
 
     public FolioResponse reopen(Long id, String reason) {
-        requireAdmin();
+        currentUser.requireAdmin(
+                "Authenticated user not found",
+                "Only administrators can reopen a folio");
 
         if (reason == null || reason.isBlank()) {
             throw new ValidationException(
@@ -294,7 +295,7 @@ public class FolioService {
             FolioStatus status,
             String reason
     ) {
-        UserEntity user = getCurrentUser();
+        UserEntity user = currentUser.get("Authenticated user not found");
 
         FolioStatusHistoryEntity history =
                 FolioStatusHistoryEntity.builder()
@@ -306,31 +307,6 @@ public class FolioService {
                         .build();
 
         folioStatusHistoryRepository.save(history);
-    }
-
-    private void requireAdmin() {
-        UserEntity user = getCurrentUser();
-
-        if (user.getRole() != Role.ADMIN) {
-            throw new ForbiddenException(
-                    "Only administrators can reopen a folio"
-            );
-        }
-    }
-
-    private UserEntity getCurrentUser() {
-        Authentication authentication =
-                SecurityContextHolder.getContext().getAuthentication();
-
-        if (authentication == null
-                || !authentication.isAuthenticated()
-                || !(authentication.getPrincipal() instanceof UserEntity user)) {
-            throw new UnauthorizedException(
-                    "Authenticated user not found"
-            );
-        }
-
-        return user;
     }
 
     private FolioEntity findFolio(Long id) {

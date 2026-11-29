@@ -3,17 +3,15 @@ package com.sirius.sirius.service.auth;
 import com.sirius.sirius.dto.AdminUserRequest;
 import com.sirius.sirius.dto.AdminUserResponse;
 import com.sirius.sirius.exception.ConflictException;
-import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
-import com.sirius.sirius.exception.UnauthorizedException;
+import com.sirius.sirius.security.CurrentUser;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.HotelRepository;
+import com.sirius.sirius.store.repository.RefreshTokenRepository;
 import com.sirius.sirius.store.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,9 +27,12 @@ public class AdminUserService {
     private final UserRepository userRepository;
     private final HotelRepository hotelRepository;
     private final PasswordEncoder passwordEncoder;
+    private final UserCredentialService userCredentialService;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final CurrentUser currentUser;
 
     public AdminUserResponse createHotelUser(AdminUserRequest request) {
-        requireAdmin();
+        currentUser.requireAdmin("Потрібна авторизація", "Доступ лише для адміністратора");
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
             throw new ConflictException("Користувач із таким email вже існує");
@@ -48,12 +49,12 @@ public class AdminUserService {
     }
 
     public List<AdminUserResponse> getUsers() {
-        requireAdmin();
+        currentUser.requireAdmin("Потрібна авторизація", "Доступ лише для адміністратора");
         return userRepository.findAll().stream().map(this::toResponse).toList();
     }
 
     public AdminUserResponse assignHotel(Long userId, Long hotelId) {
-        requireAdmin();
+        currentUser.requireAdmin("Потрібна авторизація", "Доступ лише для адміністратора");
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Користувача не знайдено"));
         if (user.getRole() == Role.ADMIN) {
@@ -65,16 +66,32 @@ public class AdminUserService {
         return toResponse(user);
     }
 
+    public void setEnabled(Long userId, boolean enabled) {
+        UserEntity actor = currentUser.requireAdmin("Потрібна авторизація", "Доступ лише для адміністратора");
+        if (!enabled && actor.getId().equals(userId)) {
+            throw new ConflictException("Адміністратор не може вимкнути власний обліковий запис");
+        }
+
+        List<UserEntity> enabledAdmins = userRepository.findEnabledUsersByRoleForUpdate(Role.ADMIN);
+        UserEntity target = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new NotFoundException("Користувача не знайдено"));
+        if (!enabled && target.getRole() == Role.ADMIN && target.isEnabled() && enabledAdmins.size() <= 1) {
+            throw new ConflictException("Не можна вимкнути останнього активного адміністратора");
+        }
+
+        target.setEnabled(enabled);
+        userRepository.save(target);
+        if (!enabled) refreshTokenRepository.revokeAllActiveByUserId(userId);
+    }
+
+    public void resetPassword(Long userId, String newPassword) {
+        currentUser.requireAdmin("Потрібна авторизація", "Доступ лише для адміністратора");
+        userCredentialService.resetPassword(userId, newPassword);
+    }
+
     private AdminUserResponse toResponse(UserEntity user) {
         return new AdminUserResponse(user.getId(), user.getFullName(), user.getEmail(), user.getRole(),
                 user.getHotel() == null ? null : user.getHotel().getId());
     }
 
-    private void requireAdmin() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !(authentication.getPrincipal() instanceof UserEntity user)) {
-            throw new UnauthorizedException("Потрібна авторизація");
-        }
-        if (user.getRole() != Role.ADMIN) throw new ForbiddenException("Доступ лише для адміністратора");
-    }
 }

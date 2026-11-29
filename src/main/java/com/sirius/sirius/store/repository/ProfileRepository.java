@@ -49,6 +49,7 @@ public interface ProfileRepository extends JpaRepository<ProfileEntity, Long> {
             @Param("nationality") com.sirius.sirius.store.enums.Nationality nationality,
             @Param("vip") Boolean vip, @Param("blacklisted") Boolean blacklisted, Pageable pageable);
 
+    @EntityGraph(attributePaths = "guestDocuments")
     List<ProfileEntity> findAllByHotel_Id(Long hotelId);
 
     boolean existsByIdAndHotelId(Long id, Long hotelId);
@@ -69,6 +70,14 @@ public interface ProfileRepository extends JpaRepository<ProfileEntity, Long> {
             FROM ProfileEntity profile
             """)
     List<ProfileEntity> findAllWithGuestDocuments();
+
+    @Query("""
+            SELECT profile
+            FROM ProfileEntity profile
+            WHERE profile.hotel.id = :hotelId
+              AND (profile.inBlackList = true OR profile.vip = true)
+            """)
+    List<ProfileEntity> findAllBlacklistedOrVipByHotelId(@Param("hotelId") Long hotelId);
 
     @Query("""
             SELECT profile

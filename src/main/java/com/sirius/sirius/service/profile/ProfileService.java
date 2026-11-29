@@ -167,19 +167,21 @@ public class ProfileService {
     }
 
     public List<ProfileResponse> getAll() {
-        return profileRepository.findAllWithGuestDocuments()
-                .stream()
-                .filter(profile -> hotelAccess.isAdmin()
-                        || profile.getHotel() != null && hotelAccess.canAccessHotel(profile.getHotel().getId()))
+        Long hotelId = hotelAccess.currentHotelId();
+        List<ProfileEntity> profiles = hotelAccess.isAdmin()
+                ? profileRepository.findAllWithGuestDocuments()
+                : hotelId == null ? List.of() : profileRepository.findAllByHotel_Id(hotelId);
+        return profiles.stream()
                 .map(profileMapper::toResponse)
                 .toList();
     }
 
     public List<ProfileResponse> getAllBlacklistedOrVip() {
-        return profileRepository.findAllBlacklistedOrVip()
-                .stream()
-                .filter(profile -> hotelAccess.isAdmin()
-                        || profile.getHotel() != null && hotelAccess.canAccessHotel(profile.getHotel().getId()))
+        Long hotelId = hotelAccess.currentHotelId();
+        List<ProfileEntity> profiles = hotelAccess.isAdmin()
+                ? profileRepository.findAllBlacklistedOrVip()
+                : hotelId == null ? List.of() : profileRepository.findAllBlacklistedOrVipByHotelId(hotelId);
+        return profiles.stream()
                 .map(profileMapper::toResponse)
                 .toList();
     }

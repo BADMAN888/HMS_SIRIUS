@@ -15,6 +15,10 @@ public interface FolioRepository extends JpaRepository<FolioEntity, Long> {
 
     List<FolioEntity> findAllByReservationId(Long reservationId);
 
+    List<FolioEntity> findAllByGroupBookingId(Long groupBookingId);
+
+    Optional<FolioEntity> findFirstByGroupBookingIdOrderByIdAsc(Long groupBookingId);
+
     List<FolioEntity> findAllByReservationIdIn(List<Long> reservationIds);
 
     List<FolioEntity> findAllByHotelId(Long hotelId);

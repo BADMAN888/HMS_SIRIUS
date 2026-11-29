@@ -1,30 +1,58 @@
 package com.sirius.sirius.service.billing;
 
-import com.sirius.sirius.dto.*;
+import com.sirius.sirius.dto.CashOperationResponse;
+import com.sirius.sirius.dto.CashOperationsReportResponse;
+import com.sirius.sirius.dto.CashRegisterReportResponse;
+import com.sirius.sirius.dto.CashRegisterRequest;
+import com.sirius.sirius.dto.CashRegisterResponse;
+import com.sirius.sirius.dto.CashServiceOperationRequest;
+import com.sirius.sirius.dto.CashShiftCloseRequest;
+import com.sirius.sirius.dto.CashShiftOpenRequest;
+import com.sirius.sirius.dto.CashShiftResponse;
+import com.sirius.sirius.dto.CashLegalEntityTotalsResponse;
 import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
+import com.sirius.sirius.security.CurrentUser;
 import com.sirius.sirius.store.entity.UserEntity;
-import com.sirius.sirius.store.entity.billing.*;
+import com.sirius.sirius.store.entity.billing.CashOperationEntity;
+import com.sirius.sirius.store.entity.billing.CashRegisterEntity;
+import com.sirius.sirius.store.entity.billing.CashRegisterReportEntity;
+import com.sirius.sirius.store.entity.billing.CashRegisterShiftEntity;
+import com.sirius.sirius.store.entity.billing.FolioEntity;
+import com.sirius.sirius.store.entity.billing.LegalEntityEntity;
+import com.sirius.sirius.store.entity.billing.PaymentEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
-import com.sirius.sirius.store.enums.*;
-import com.sirius.sirius.store.repository.*;
+import com.sirius.sirius.store.enums.CashOperationType;
+import com.sirius.sirius.store.enums.CashReportType;
+import com.sirius.sirius.store.enums.CashShiftStatus;
+import com.sirius.sirius.store.enums.PaymentMethod;
+import com.sirius.sirius.store.repository.CashOperationRepository;
+import com.sirius.sirius.store.repository.CashRegisterReportRepository;
+import com.sirius.sirius.store.repository.CashRegisterRepository;
+import com.sirius.sirius.store.repository.CashRegisterShiftRepository;
+import com.sirius.sirius.store.repository.HotelRepository;
+import com.sirius.sirius.store.repository.LegalEntityRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class CashRegisterService {
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
+
     private final CashRegisterRepository registers;
     private final CashRegisterShiftRepository shifts;
     private final CashOperationRepository operations;
@@ -32,197 +60,415 @@ public class CashRegisterService {
     private final HotelRepository hotels;
     private final LegalEntityRepository legalEntities;
     private final Clock clock;
+    private final CashRegisterMapper registerMapper;
+    private final CashOperationMapper operationMapper;
+    private final CashReportSnapshotBuilder snapshotBuilder;
+    private final CurrentUser currentUserProvider;
+
+    @Value("${app.cash.auto-open-shift:true}")
+    private boolean autoOpenShift;
 
     @Transactional(readOnly = true)
     public List<CashRegisterResponse> list(Long hotelId) {
-        return registers.findAllByHotelIdOrderById(hotelId).stream().map(this::registerDto).toList();
+        return registers.findAllByHotelIdOrderById(hotelId).stream()
+                .map(registerMapper::toRegisterResponse)
+                .toList();
     }
 
     @Transactional(readOnly = true)
-    public CashRegisterResponse getRegister(Long registerId) { return registerDto(register(registerId)); }
+    public CashRegisterResponse getRegister(Long registerId) {
+        return registerMapper.toRegisterResponse(register(registerId));
+    }
 
     public CashRegisterResponse create(CashRegisterRequest request) {
-        HotelEntity hotel = hotels.findById(request.hotelId()).orElseThrow(() -> new NotFoundException("Готель не знайдено"));
-        LegalEntityEntity legal = legalEntities.findById(request.legalEntityId()).orElseThrow(() -> new NotFoundException("Юридичну особу не знайдено"));
-        if (!hotel.getLegalEntities().contains(legal)) throw new ValidationException("Юридична особа не прив'язана до цього готелю");
-        if (!legal.isActive()) throw new ValidationException("Не можна створити касу для неактивної юридичної особи");
-        if (registers.existsByHotel_IdAndLegalEntity_Id(hotel.getId(), legal.getId())) throw new ConflictException("Каса для цієї юридичної особи вже існує");
+        HotelEntity hotel = hotels.findById(request.hotelId())
+                .orElseThrow(() -> new NotFoundException("Готель не знайдено"));
+        LegalEntityEntity legalEntity = legalEntities.findById(request.legalEntityId())
+                .orElseThrow(() -> new NotFoundException("Юридичну особу не знайдено"));
+        validateRegisterCreation(hotel, legalEntity);
+
         CashRegisterEntity register = new CashRegisterEntity();
-        register.setHotel(hotel); register.setLegalEntity(legal); register.setName(request.name());
-        if (request.currency() != null) register.setCurrency(request.currency());
-        return registerDto(registers.save(register));
+        register.setHotel(hotel);
+        register.setLegalEntity(legalEntity);
+        register.setName(request.name());
+        if (request.currency() != null) {
+            register.setCurrency(request.currency());
+        }
+        return registerMapper.toRegisterResponse(registers.save(register));
     }
 
     @Transactional(readOnly = true)
     public CashShiftResponse currentShift(Long registerId) {
-        CashRegisterEntity register = register(registerId);
+        register(registerId);
         return shifts.findFirstByCashRegisterIdOrderByOpenedAtDesc(registerId)
-                .map(this::shiftDto).orElse(null);
+                .map(this::shiftDto)
+                .orElse(null);
     }
 
     public CashShiftResponse openShift(Long registerId, CashShiftOpenRequest request) {
-        CashRegisterEntity register = registers.findByIdForUpdate(registerId).orElseThrow(() -> new NotFoundException("Касу не знайдено"));
-        if (!register.isActive() || !register.getLegalEntity().isActive()) throw new ConflictException("Каса або юридична особа неактивна");
-        if (shifts.findFirstByCashRegisterIdAndStatusOrderByOpenedAtDesc(registerId, CashShiftStatus.OPEN).isPresent()) throw new ConflictException("У касі вже відкрита зміна");
-        CashRegisterShiftEntity shift = new CashRegisterShiftEntity();
-        shift.setCashRegister(register); shift.setOpenedBy(currentUser()); shift.setOpenedAt(now()); shift.setOpeningBalance(request.openingBalance()); shift.setStatus(CashShiftStatus.OPEN);
-        return shiftDto(shifts.save(shift));
+        CashRegisterEntity register = registers.findByIdForUpdate(registerId)
+                .orElseThrow(() -> new NotFoundException("Касу не знайдено"));
+        validateCanOpenShift(register);
+        if (shiftAlreadyOpen(registerId)) {
+            throw new ConflictException("У касі вже відкрита зміна");
+        }
+        return shiftDto(shifts.save(createShift(register, request.openingBalance())));
     }
 
-    public CashOperationResponse serviceOperation(Long registerId, Long shiftId, boolean incoming, CashServiceOperationRequest request) {
+    public CashOperationResponse serviceOperation(
+            Long registerId,
+            Long shiftId,
+            boolean incoming,
+            CashServiceOperationRequest request
+    ) {
         CashRegisterShiftEntity shift = openShiftForUpdate(registerId, shiftId);
-        if (incoming) {
-            CashOperationEntity op = operation(shift, CashOperationType.SERVICE_IN, PaymentMethod.CASH, request.amount(), request.description(), null, null);
-            return operationDto(operations.save(op));
+        if (!incoming && currentCash(shift).compareTo(request.amount()) < 0) {
+            throw new ConflictException("Недостатньо готівки в касі для цієї видачі");
         }
-        if (currentCash(shift).compareTo(request.amount()) < 0) throw new ConflictException("Недостатньо готівки в касі для цієї видачі");
-        return operationDto(operations.save(operation(shift, CashOperationType.SERVICE_OUT, PaymentMethod.CASH, request.amount(), request.description(), null, null)));
+        CashOperationType type = incoming ? CashOperationType.SERVICE_IN : CashOperationType.SERVICE_OUT;
+        CashOperationEntity saved = operations.save(operation(
+                shift, type, PaymentMethod.CASH, request.amount(), request.description(), null, null));
+        return operationMapper.toResponse(saved);
     }
 
     @Transactional(readOnly = true)
     public List<CashOperationResponse> shiftOperations(Long registerId, Long shiftId) {
         ensureShift(registerId, shiftId);
-        return operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shiftId).stream().map(this::operationDto).toList();
+        return operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shiftId).stream()
+                .map(operationMapper::toResponse)
+                .toList();
     }
 
     public CashRegisterReportResponse xReport(Long registerId, Long shiftId) {
         CashRegisterShiftEntity shift = openShiftForUpdate(registerId, shiftId);
-        CashShiftResponse summary = shiftDto(shift);
-        List<CashOperationResponse> ops = shiftOperations(registerId, shiftId);
-        String snapshot = snapshot(registerDto(shift.getCashRegister()), summary, ops, now());
+        List<CashOperationEntity> items = operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shiftId);
+        CashShiftResponse summary = shiftDto(shift, items);
+        CashRegisterResponse registerResponse = registerMapper.toRegisterResponse(shift.getCashRegister());
+        List<CashOperationResponse> operationResponses = mapOperations(items);
+        String snapshot = snapshotBuilder.build(registerResponse, summary, operationResponses, now());
         CashRegisterReportEntity report = saveReport(shift, CashReportType.X, snapshot);
-        return new CashRegisterReportResponse(report.getId(), CashReportType.X, report.getCreatedAt(), snapshot, summary, registerDto(shift.getCashRegister()), ops);
+        return reportResponse(report, summary, registerResponse, operationResponses, CashReportType.X, snapshot);
     }
 
-    public CashRegisterReportResponse closeShift(Long registerId, Long shiftId, CashShiftCloseRequest request) {
+    public CashRegisterReportResponse closeShift(
+            Long registerId,
+            Long shiftId,
+            CashShiftCloseRequest request
+    ) {
         CashRegisterShiftEntity shift = openShiftForUpdate(registerId, shiftId);
-        BigDecimal expected = currentCash(shift);
-        LocalDateTime closedAt = now();
-        shift.setClosingBalanceExpected(expected); shift.setClosingBalanceActual(request.actualBalance());
-        shift.setDifference(request.actualBalance().subtract(expected)); shift.setClosedBy(currentUser());
-        shift.setClosedAt(closedAt); shift.setStatus(CashShiftStatus.CLOSED);
+        List<CashOperationEntity> items = operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shiftId);
+        LocalDateTime closedAt = closeShiftState(shift, items, request.actualBalance());
         CashRegisterShiftEntity saved = shifts.saveAndFlush(shift);
-        CashShiftResponse summary = shiftDto(saved);
-        List<CashOperationResponse> ops = operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shiftId).stream().map(this::operationDto).toList();
-        String snapshot = snapshot(registerDto(saved.getCashRegister()), summary, ops, closedAt);
+        CashShiftResponse summary = shiftDto(saved, items);
+        CashRegisterResponse registerResponse = registerMapper.toRegisterResponse(saved.getCashRegister());
+        List<CashOperationResponse> operationResponses = mapOperations(items);
+        String snapshot = snapshotBuilder.build(registerResponse, summary, operationResponses, closedAt);
         CashRegisterReportEntity report = saveReport(saved, CashReportType.Z, snapshot);
-        return new CashRegisterReportResponse(report.getId(), CashReportType.Z, report.getCreatedAt(), snapshot, summary, registerDto(saved.getCashRegister()), ops);
+        return reportResponse(report, summary, registerResponse, operationResponses, CashReportType.Z, snapshot);
     }
 
     @Transactional(readOnly = true)
-    public CashOperationsReportResponse search(Long hotelId, Long legalEntityId, Long registerId, Long cashierId,
-            CashOperationType type, PaymentMethod method, Long shiftId, LocalDateTime from, LocalDateTime to) {
-        if (from != null && to != null && !to.isAfter(from)) throw new ValidationException("Кінцева дата має бути пізніше початкової");
-        List<CashOperationEntity> found = operations.search(hotelId, legalEntityId, registerId, cashierId, type, method, shiftId, from, to);
-        Map<Long, List<CashOperationEntity>> byLegal = new LinkedHashMap<>();
-        found.forEach(op -> byLegal.computeIfAbsent(op.getLegalEntity().getId(), ignored -> new ArrayList<>()).add(op));
-        List<CashLegalEntityTotalsResponse> totals = byLegal.values().stream().map(this::totals).toList();
-        return new CashOperationsReportResponse(from, to, found.stream().map(this::operationDto).toList(), totals);
+    public CashOperationsReportResponse search(
+            Long hotelId,
+            Long legalEntityId,
+            Long registerId,
+            Long cashierId,
+            CashOperationType type,
+            PaymentMethod method,
+            Long shiftId,
+            LocalDateTime from,
+            LocalDateTime to
+    ) {
+        validateSearchRange(from, to);
+        List<CashOperationEntity> found = operations.search(
+                hotelId, legalEntityId, registerId, cashierId, type, method, shiftId, from, to);
+        List<CashLegalEntityTotalsResponse> totals = groupByLegalEntity(found).values().stream()
+                .map(registerMapper::toLegalEntityTotals)
+                .toList();
+        return new CashOperationsReportResponse(from, to, mapOperations(found), totals);
     }
 
     public CashOperationEntity recordPayment(PaymentEntity payment) {
-        if (payment.getMethod() == PaymentMethod.BALANCE) return null;
-        if (operations.findByPaymentId(payment.getId()).isPresent()) return operations.findByPaymentId(payment.getId()).orElseThrow();
+        if (payment.getMethod() == PaymentMethod.BALANCE) {
+            return null;
+        }
+        Optional<CashOperationEntity> existing = operations.findByPaymentId(payment.getId());
+        if (existing.isPresent()) {
+            return existing.get();
+        }
         FolioEntity folio = payment.getFolio();
-        LegalEntityEntity legal = folio == null ? null : folio.getServiceProvider();
-        if (legal == null) throw new ConflictException("Не визначено юридичну особу рахунку. Вкажіть постачальника послуг перед оплатою.");
-        if (!legal.isActive()) throw new ConflictException("Юридична особа рахунку неактивна");
-        CashRegisterEntity register = registers.findByHotel_IdAndLegalEntity_Id(folio.getHotel().getId(), legal.getId())
-                .orElseThrow(() -> new ConflictException("Для юридичної особи не створена каса"));
-        CashRegisterShiftEntity shift = shifts.findCurrentForUpdate(register.getId(), CashShiftStatus.OPEN)
-                .orElseGet(() -> openShiftForPayment(register.getId()));
-        CashOperationType type = payment.getReversalOf() == null ? CashOperationType.PAYMENT : CashOperationType.REFUND;
-        CashOperationEntity op = operation(shift, type, payment.getMethod(), payment.getAmount().abs(), payment.getDescription(), payment, payment.getReversalOf());
-        return operations.save(op);
+        LegalEntityEntity legalEntity = resolvePaymentLegalEntity(folio);
+        CashRegisterEntity register = findRegister(folio, legalEntity);
+        CashRegisterShiftEntity shift = findOrOpenPaymentShift(register.getId());
+        CashOperationType type = payment.getReversalOf() == null
+                ? CashOperationType.PAYMENT
+                : CashOperationType.REFUND;
+        validateRefundCash(shift, payment, type);
+        return operations.save(operation(
+                shift, type, payment.getMethod(), payment.getAmount(), payment.getDescription(),
+                payment, payment.getReversalOf()));
     }
 
-    private CashRegisterShiftEntity openShiftForPayment(Long registerId) {
-        // Serialize automatic opening so concurrent payments cannot create competing shifts.
-        CashRegisterEntity register = registers.findByIdForUpdate(registerId)
-                .orElseThrow(() -> new NotFoundException("Касу не знайдено"));
+    public CashOperationEntity recordBalanceDeposit(
+            Long hotelId,
+            Long legalEntityId,
+            PaymentMethod method,
+            BigDecimal amount,
+            String description
+    ) {
+        validateDepositMethod(method);
+        CashRegisterEntity register = registers.findByHotel_IdAndLegalEntity_Id(hotelId, legalEntityId)
+                .orElseThrow(() -> new ConflictException("Для юридичної особи не створена каса"));
+        validateCanOpenShift(register);
+        CashRegisterShiftEntity shift = shifts.findCurrentForUpdate(register.getId(), CashShiftStatus.OPEN)
+                .orElseGet(() -> openShiftForPayment(register.getId()));
+        CashOperationEntity deposit = operation(
+                shift, CashOperationType.BALANCE_DEPOSIT, method, amount, description, null, null);
+        return operations.save(deposit);
+    }
+
+    private void validateRegisterCreation(HotelEntity hotel, LegalEntityEntity legalEntity) {
+        if (!hotel.getLegalEntities().contains(legalEntity)) {
+            throw new ValidationException("Юридична особа не прив'язана до цього готелю");
+        }
+        if (!legalEntity.isActive()) {
+            throw new ValidationException("Не можна створити касу для неактивної юридичної особи");
+        }
+        if (registers.existsByHotel_IdAndLegalEntity_Id(hotel.getId(), legalEntity.getId())) {
+            throw new ConflictException("Каса для цієї юридичної особи вже існує");
+        }
+    }
+
+    private void validateCanOpenShift(CashRegisterEntity register) {
         if (!register.isActive() || !register.getLegalEntity().isActive()) {
             throw new ConflictException("Каса або юридична особа неактивна");
         }
-        return shifts.findCurrentForUpdate(registerId, CashShiftStatus.OPEN)
-                .orElseGet(() -> {
-                    CashRegisterShiftEntity shift = new CashRegisterShiftEntity();
-                    shift.setCashRegister(register);
-                    shift.setOpenedBy(currentUser());
-                    shift.setOpenedAt(now());
-                    shift.setOpeningBalance(ZERO);
-                    shift.setStatus(CashShiftStatus.OPEN);
-                    return shifts.save(shift);
-                });
     }
 
-    private CashOperationEntity operation(CashRegisterShiftEntity shift, CashOperationType type, PaymentMethod method, BigDecimal amount, String description, PaymentEntity payment, PaymentEntity reversal) {
-        CashOperationEntity op = new CashOperationEntity(); op.setCashRegister(shift.getCashRegister()); op.setShift(shift);
-        op.setLegalEntity(shift.getCashRegister().getLegalEntity()); op.setOperationType(type); op.setPaymentMethod(method);
-        op.setAmount(amount.abs()); op.setDescription(description); op.setOperationDate(now()); op.setPayment(payment);
-        op.setFolio(payment == null ? null : payment.getFolio()); op.setReservation(payment == null || payment.getFolio() == null ? null : payment.getFolio().getReservation());
-        op.setPerformedBy(currentUser());
-        if (reversal != null) operations.findByPaymentId(reversal.getId()).ifPresent(op::setReversalOf);
-        return op;
+    private boolean shiftAlreadyOpen(Long registerId) {
+        return shifts.findFirstByCashRegisterIdAndStatusOrderByOpenedAtDesc(
+                registerId, CashShiftStatus.OPEN).isPresent();
+    }
+
+    private CashRegisterShiftEntity createShift(CashRegisterEntity register, BigDecimal openingBalance) {
+        CashRegisterShiftEntity shift = new CashRegisterShiftEntity();
+        shift.setCashRegister(register);
+        shift.setOpenedBy(requireCashier());
+        shift.setOpenedAt(now());
+        shift.setOpeningBalance(openingBalance);
+        shift.setStatus(CashShiftStatus.OPEN);
+        return shift;
+    }
+
+    private LocalDateTime closeShiftState(
+            CashRegisterShiftEntity shift,
+            List<CashOperationEntity> items,
+            BigDecimal actualBalance
+    ) {
+        BigDecimal expected = currentCash(shift, items);
+        LocalDateTime closedAt = now();
+        shift.setClosingBalanceExpected(expected);
+        shift.setClosingBalanceActual(actualBalance);
+        shift.setDifference(actualBalance.subtract(expected));
+        shift.setClosedBy(requireCashier());
+        shift.setClosedAt(closedAt);
+        shift.setStatus(CashShiftStatus.CLOSED);
+        return closedAt;
+    }
+
+    private void validateSearchRange(LocalDateTime from, LocalDateTime to) {
+        if (from != null && to != null && !to.isAfter(from)) {
+            throw new ValidationException("Кінцева дата має бути пізніше початкової");
+        }
+    }
+
+    private Map<Long, List<CashOperationEntity>> groupByLegalEntity(List<CashOperationEntity> operations) {
+        Map<Long, List<CashOperationEntity>> grouped = new LinkedHashMap<>();
+        for (CashOperationEntity operation : operations) {
+            grouped.computeIfAbsent(operation.getLegalEntity().getId(), ignored -> new ArrayList<>())
+                    .add(operation);
+        }
+        return grouped;
+    }
+
+    private List<CashOperationResponse> mapOperations(List<CashOperationEntity> operations) {
+        return operations.stream().map(operationMapper::toResponse).toList();
+    }
+
+    private CashRegisterReportResponse reportResponse(
+            CashRegisterReportEntity report,
+            CashShiftResponse summary,
+            CashRegisterResponse register,
+            List<CashOperationResponse> operationResponses,
+            CashReportType type,
+            String snapshot
+    ) {
+        return new CashRegisterReportResponse(
+                report.getId(), type, report.getCreatedAt(), snapshot, summary, register, operationResponses);
+    }
+
+    private LegalEntityEntity resolvePaymentLegalEntity(FolioEntity folio) {
+        LegalEntityEntity legalEntity = folio == null ? null : folio.getServiceProvider();
+        if (legalEntity == null) {
+            throw new ConflictException("Не визначено юридичну особу рахунку. Вкажіть постачальника послуг перед оплатою.");
+        }
+        if (!legalEntity.isActive()) {
+            throw new ConflictException("Юридична особа рахунку неактивна");
+        }
+        return legalEntity;
+    }
+
+    private CashRegisterEntity findRegister(FolioEntity folio, LegalEntityEntity legalEntity) {
+        return registers.findByHotel_IdAndLegalEntity_Id(folio.getHotel().getId(), legalEntity.getId())
+                .orElseThrow(() -> new ConflictException("Для юридичної особи не створена каса"));
+    }
+
+    private CashRegisterShiftEntity findOrOpenPaymentShift(Long registerId) {
+        return shifts.findCurrentForUpdate(registerId, CashShiftStatus.OPEN)
+                .orElseGet(() -> openShiftForPayment(registerId));
+    }
+
+    private void validateRefundCash(CashRegisterShiftEntity shift, PaymentEntity payment, CashOperationType type) {
+        if (type == CashOperationType.REFUND
+                && payment.getMethod() == PaymentMethod.CASH
+                && currentCash(shift).compareTo(payment.getAmount().abs()) < 0) {
+            throw new ConflictException("Недостатньо готівки в касі для повернення");
+        }
+    }
+
+    private void validateDepositMethod(PaymentMethod method) {
+        if (method == null || method == PaymentMethod.BALANCE) {
+            throw new ValidationException("Deposit payment method must be CASH, CARD or BANK_TRANSFER");
+        }
+    }
+
+    private CashRegisterShiftEntity openShiftForPayment(Long registerId) {
+        CashRegisterEntity register = registers.findByIdForUpdate(registerId)
+                .orElseThrow(() -> new NotFoundException("Касу не знайдено"));
+        validateCanOpenShift(register);
+        return shifts.findCurrentForUpdate(registerId, CashShiftStatus.OPEN)
+                .orElseGet(() -> createPaymentShift(register));
+    }
+
+    private CashRegisterShiftEntity createPaymentShift(CashRegisterEntity register) {
+        if (!autoOpenShift) {
+            throw new ConflictException("Касова зміна не відкрита");
+        }
+        return shifts.save(createShift(register, ZERO));
+    }
+
+    private CashOperationEntity operation(
+            CashRegisterShiftEntity shift,
+            CashOperationType type,
+            PaymentMethod method,
+            BigDecimal amount,
+            String description,
+            PaymentEntity payment,
+            PaymentEntity reversal
+    ) {
+        CashOperationEntity operation = new CashOperationEntity();
+        operation.setCashRegister(shift.getCashRegister());
+        operation.setShift(shift);
+        operation.setLegalEntity(shift.getCashRegister().getLegalEntity());
+        operation.setOperationType(type);
+        operation.setPaymentMethod(method);
+        operation.setAmount(amount.abs());
+        operation.setDescription(description);
+        operation.setOperationDate(now());
+        operation.setPayment(payment);
+        operation.setFolio(payment == null ? null : payment.getFolio());
+        operation.setReservation(payment == null || payment.getFolio() == null
+                ? null
+                : payment.getFolio().getReservation());
+        operation.setPerformedBy(requireCashier());
+        if (reversal != null) {
+            operations.findByPaymentId(reversal.getId()).ifPresent(operation::setReversalOf);
+        }
+        return operation;
     }
 
     private CashRegisterShiftEntity openShiftForUpdate(Long registerId, Long shiftId) {
-        CashRegisterShiftEntity shift = shifts.findByIdForUpdate(shiftId).orElseThrow(() -> new NotFoundException("Зміну не знайдено"));
-        if (!shift.getCashRegister().getId().equals(registerId)) throw new ValidationException("Зміна не належить цій касі");
-        if (shift.getStatus() != CashShiftStatus.OPEN) throw new ConflictException("Касова зміна вже закрита");
+        CashRegisterShiftEntity shift = shifts.findByIdForUpdate(shiftId)
+                .orElseThrow(() -> new NotFoundException("Зміну не знайдено"));
+        validateShiftBelongsToRegister(shift, registerId);
+        if (shift.getStatus() != CashShiftStatus.OPEN) {
+            throw new ConflictException("Касова зміна вже закрита");
+        }
         return shift;
     }
+
     private CashRegisterShiftEntity ensureShift(Long registerId, Long shiftId) {
-        CashRegisterShiftEntity shift = shifts.findByIdWithCashRegister(shiftId).orElseThrow(() -> new NotFoundException("Зміну не знайдено"));
-        if (!shift.getCashRegister().getId().equals(registerId)) throw new ValidationException("Зміна не належить цій касі");
+        CashRegisterShiftEntity shift = shifts.findByIdWithCashRegister(shiftId)
+                .orElseThrow(() -> new NotFoundException("Зміну не знайдено"));
+        validateShiftBelongsToRegister(shift, registerId);
         return shift;
     }
-    private CashRegisterEntity register(Long id) { return registers.findById(id).orElseThrow(() -> new NotFoundException("Касу не знайдено")); }
+
+    private void validateShiftBelongsToRegister(CashRegisterShiftEntity shift, Long registerId) {
+        if (!shift.getCashRegister().getId().equals(registerId)) {
+            throw new ValidationException("Зміна не належить цій касі");
+        }
+    }
+
+    private CashRegisterEntity register(Long id) {
+        return registers.findById(id).orElseThrow(() -> new NotFoundException("Касу не знайдено"));
+    }
+
     private BigDecimal currentCash(CashRegisterShiftEntity shift) {
+        List<CashOperationEntity> items = operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shift.getId());
+        return currentCash(shift, items);
+    }
+
+    private BigDecimal currentCash(CashRegisterShiftEntity shift, List<CashOperationEntity> items) {
         BigDecimal total = shift.getOpeningBalance();
-        for (CashOperationEntity op : operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shift.getId())) {
-            if (op.getPaymentMethod() != PaymentMethod.CASH) continue;
-            switch (op.getOperationType()) {
-                case PAYMENT, SERVICE_IN -> total = total.add(op.getAmount());
-                case REFUND, SERVICE_OUT -> total = total.subtract(op.getAmount());
+        for (CashOperationEntity operation : items) {
+            if (operation.getPaymentMethod() != PaymentMethod.CASH) {
+                continue;
             }
+            total = cashAfterOperation(total, operation);
         }
         return total;
     }
+
+    private BigDecimal cashAfterOperation(BigDecimal total, CashOperationEntity operation) {
+        return switch (operation.getOperationType()) {
+            case PAYMENT, SERVICE_IN, BALANCE_DEPOSIT -> total.add(operation.getAmount());
+            case REFUND, SERVICE_OUT -> total.subtract(operation.getAmount());
+        };
+    }
+
     private CashShiftResponse shiftDto(CashRegisterShiftEntity shift) {
-        BigDecimal cashPayments=ZERO, cashRefunds=ZERO, in=ZERO, out=ZERO, card=ZERO, bank=ZERO; long count=0;
-        for (CashOperationEntity op : operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shift.getId())) {
-            count++;
-            switch(op.getOperationType()) {
-                case PAYMENT -> { if(op.getPaymentMethod()==PaymentMethod.CASH) cashPayments=cashPayments.add(op.getAmount()); else if(op.getPaymentMethod()==PaymentMethod.CARD) card=card.add(op.getAmount()); else if(op.getPaymentMethod()==PaymentMethod.BANK_TRANSFER) bank=bank.add(op.getAmount()); }
-                case REFUND -> { if(op.getPaymentMethod()==PaymentMethod.CASH) cashRefunds=cashRefunds.add(op.getAmount()); }
-                case SERVICE_IN -> in=in.add(op.getAmount()); case SERVICE_OUT -> out=out.add(op.getAmount());
-            }
+        List<CashOperationEntity> items = operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shift.getId());
+        return shiftDto(shift, items);
+    }
+
+    private CashShiftResponse shiftDto(CashRegisterShiftEntity shift, List<CashOperationEntity> items) {
+        BigDecimal currentCash = currentCash(shift, items);
+        return registerMapper.toShiftResponse(shift, items, currentCash);
+    }
+
+    private CashRegisterReportEntity saveReport(
+            CashRegisterShiftEntity shift,
+            CashReportType type,
+            String snapshot
+    ) {
+        CashRegisterReportEntity report = new CashRegisterReportEntity();
+        report.setShift(shift);
+        report.setReportType(type);
+        report.setSnapshot(snapshot);
+        report.setGeneratedBy(requireCashier());
+        return reports.save(report);
+    }
+
+    private UserEntity requireCashier() {
+        UserEntity user = currentUserProvider.getOrNull();
+        if (user != null) {
+            return user;
         }
-        return new CashShiftResponse(shift.getId(), shift.getCashRegister().getId(), shift.getStatus(), shift.getOpenedBy().getId(), shift.getOpenedBy().getEmail(), shift.getOpenedAt(), shift.getOpeningBalance(), cashPayments, cashRefunds, in, out, currentCash(shift), card, bank, count, shift.getClosedBy()==null?null:shift.getClosedBy().getId(), shift.getClosedBy()==null?null:shift.getClosedBy().getEmail(), shift.getClosedAt(), shift.getClosingBalanceExpected(), shift.getClosingBalanceActual(), shift.getDifference());
+        throw new ConflictException("Потрібна авторизація касира");
     }
-    private CashRegisterResponse registerDto(CashRegisterEntity r) { LegalEntityEntity l=r.getLegalEntity(); return new CashRegisterResponse(r.getId(),r.getHotel().getId(),r.getHotel().getHotelName(),l.getId(),l.getFullName(),l.getShortName(),l.getEdrpou(),r.getName(),r.getCurrency(),r.isActive(),r.getCreatedAt()); }
-    private CashOperationResponse operationDto(CashOperationEntity o) { var l=o.getLegalEntity(); var r=o.getCashRegister(); var p=o.getPayment(); var f=o.getFolio(); var reservation=f==null?null:f.getReservation(); return new CashOperationResponse(o.getId(),r.getId(),r.getName(),o.getShift().getId(),l.getId(),l.getFullName(),l.getShortName(),l.getEdrpou(),o.getOperationType(),o.getPaymentMethod(),o.getAmount(),o.getDescription(),o.getOperationDate(),p==null?null:p.getId(),f==null?null:f.getId(),reservation==null?null:reservation.getId(),reservation==null?null:reservation.getConfirmationNumber(),o.getPerformedBy().getId(),o.getPerformedBy().getEmail(),o.getReversalOf()==null?null:o.getReversalOf().getId(),o.getCreatedAt()); }
-    private CashLegalEntityTotalsResponse totals(List<CashOperationEntity> items) {
-        LegalEntityEntity l=items.get(0).getLegalEntity(); BigDecimal receipts=ZERO,outflows=ZERO,cash=ZERO,card=ZERO,bank=ZERO,in=ZERO,out=ZERO,refund=ZERO;
-        for(CashOperationEntity o:items) { BigDecimal a=o.getAmount(); switch(o.getOperationType()) { case PAYMENT -> { receipts=receipts.add(a); if(o.getPaymentMethod()==PaymentMethod.CASH) cash=cash.add(a); if(o.getPaymentMethod()==PaymentMethod.CARD) card=card.add(a); if(o.getPaymentMethod()==PaymentMethod.BANK_TRANSFER) bank=bank.add(a); } case REFUND -> {outflows=outflows.add(a);refund=refund.add(a);if(o.getPaymentMethod()==PaymentMethod.CASH)cash=cash.subtract(a);} case SERVICE_IN -> {receipts=receipts.add(a);in=in.add(a);cash=cash.add(a);} case SERVICE_OUT -> {outflows=outflows.add(a);out=out.add(a);cash=cash.subtract(a);} } }
-        return new CashLegalEntityTotalsResponse(l.getId(),l.getFullName(),l.getShortName(),l.getEdrpou(),receipts,outflows,receipts.subtract(outflows),cash,card,bank,in,out,refund);
+
+    private LocalDateTime now() {
+        return LocalDateTime.now(clock);
     }
-    private CashRegisterReportEntity saveReport(CashRegisterShiftEntity shift,CashReportType type,String snapshot) { CashRegisterReportEntity r=new CashRegisterReportEntity();r.setShift(shift);r.setReportType(type);r.setSnapshot(snapshot);r.setGeneratedBy(currentUser());return reports.save(r); }
-    private String snapshot(CashRegisterResponse register,CashShiftResponse shift,List<CashOperationResponse> ops,LocalDateTime at) {
-        StringBuilder json = new StringBuilder("{\"generatedAt\":\"").append(at).append("\",\"hotel\":\"").append(escape(register.hotelName()))
-                .append("\",\"legalEntity\":\"").append(escape(register.legalEntityName())).append("\",\"edrpou\":\"").append(escape(register.edrpou()))
-                .append("\",\"cashRegister\":\"").append(escape(register.name())).append("\",\"shiftId\":").append(shift.id())
-                .append(",\"cashier\":\"").append(escape(shift.openedByEmail())).append("\",\"openedAt\":\"").append(shift.openedAt())
-                .append("\",\"openingBalance\":").append(shift.openingBalance()).append(",\"cashPayments\":").append(shift.cashPayments())
-                .append(",\"cashRefunds\":").append(shift.cashRefunds()).append(",\"serviceIn\":").append(shift.serviceIn())
-                .append(",\"serviceOut\":").append(shift.serviceOut()).append(",\"cardPayments\":").append(shift.cardPayments())
-                .append(",\"bankTransferPayments\":").append(shift.bankTransferPayments()).append(",\"expectedCash\":").append(shift.currentCash())
-                .append(",\"actualCash\":").append(shift.closingBalanceActual()==null?"null":shift.closingBalanceActual())
-                .append(",\"difference\":").append(shift.difference()==null?"null":shift.difference()).append(",\"operationCount\":").append(ops.size()).append(",\"operations\":[");
-        for (int i=0;i<ops.size();i++) { CashOperationResponse op=ops.get(i); if(i>0)json.append(','); json.append("{\"id\":").append(op.id()).append(",\"type\":\"").append(op.operationType()).append("\",\"method\":\"").append(op.paymentMethod()).append("\",\"amount\":").append(op.amount()).append(",\"date\":\"").append(op.operationDate()).append("\"}"); }
-        return json.append("]}").toString();
-    }
-    private String escape(String text){return text==null?"":text.replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n").replace("\r","\\r");}
-    private UserEntity currentUser() { Authentication a=SecurityContextHolder.getContext().getAuthentication(); if(a!=null&&a.getPrincipal() instanceof UserEntity u)return u; throw new ConflictException("Потрібна авторизація касира"); }
-    private LocalDateTime now(){return LocalDateTime.now(clock);}
 }

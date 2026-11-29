@@ -8,8 +8,6 @@ import com.sirius.sirius.dto.CashRegisterRequest;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.*;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 @Component("hotelAccess")
@@ -27,6 +25,7 @@ public class HotelAccessService {
     private final CashRegisterRepository cashRegisters;
     private final ProfileRepository profiles;
     private final GuestDocumentRepository guestDocuments;
+    private final CurrentUser currentUser;
 
     public HotelAccessService(
             ReservationRepository reservations,
@@ -40,7 +39,8 @@ public class HotelAccessService {
             BalanceAccountRepository accounts,
             CashRegisterRepository cashRegisters,
             ProfileRepository profiles,
-            GuestDocumentRepository guestDocuments
+            GuestDocumentRepository guestDocuments,
+            CurrentUser currentUser
     ) {
         this.reservations = reservations;
         this.rooms = rooms;
@@ -54,22 +54,23 @@ public class HotelAccessService {
         this.cashRegisters = cashRegisters;
         this.profiles = profiles;
         this.guestDocuments = guestDocuments;
+        this.currentUser = currentUser;
     }
 
     public boolean isAdmin() {
-        UserEntity user = currentUser();
+        UserEntity user = currentUser.getOrNull();
         return user != null && user.getRole() == Role.ADMIN;
     }
 
     public boolean canAccessHotel(Long hotelId) {
         if (hotelId == null) return false;
-        UserEntity user = currentUser();
+        UserEntity user = currentUser.getOrNull();
         return user != null && (user.getRole() == Role.ADMIN
                 || user.getHotel() != null && hotelId.equals(user.getHotel().getId()));
     }
 
     public boolean hasAssignedHotel() {
-        UserEntity user = currentUser();
+        UserEntity user = currentUser.getOrNull();
         return user != null && (user.getRole() == Role.ADMIN || user.getHotel() != null);
     }
 
@@ -192,15 +193,10 @@ public class HotelAccessService {
     }
 
     public Long currentHotelId() {
-        UserEntity user = currentUser();
+        UserEntity user = currentUser.getOrNull();
         if (user == null) return null;
         if (user.getRole() == Role.ADMIN) return null;
         return user.getHotel() == null ? null : user.getHotel().getId();
     }
 
-    private UserEntity currentUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getPrincipal() instanceof UserEntity user
-                ? user : null;
-    }
 }

@@ -4,17 +4,23 @@ import com.sirius.sirius.dto.*;
 import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
+import com.sirius.sirius.mappers.FolioMapper;
 import com.sirius.sirius.mappers.RoomMapper;
 import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.UserEntity;
+import com.sirius.sirius.store.entity.billing.AccrualEntity;
+import com.sirius.sirius.store.entity.billing.FolioEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.entity.reservation.GroupBookingEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
+import com.sirius.sirius.store.enums.FacilityType;
+import com.sirius.sirius.store.enums.FolioStatus;
 import com.sirius.sirius.store.enums.ReservationCancellationReason;
 import com.sirius.sirius.store.enums.ReservationStatus;
-import com.sirius.sirius.store.enums.RoomStatus;
+import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.enums.TaxStatus;
+import com.sirius.sirius.store.repository.AccrualRepository;
 import com.sirius.sirius.store.repository.CompanyRepository;
 import com.sirius.sirius.store.repository.FolioRepository;
 import com.sirius.sirius.store.repository.GroupBookingRepository;
@@ -34,11 +40,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -61,6 +70,8 @@ public class GroupBookingService {
     private final RoomRepository roomRepository;
     private final RoomUnavailabilityRepository roomUnavailabilityRepository;
     private final RoomMapper roomMapper;
+    private final FolioMapper folioMapper;
+    private final AccrualRepository accrualRepository;
 
     public GroupBookingResponse create(GroupBookingCreateRequest request) {
         if (!hotelAccess.canAccessHotel(request.hotelId())) throw new ForbiddenException("Немає доступу до вибраного готелю");
@@ -93,6 +104,7 @@ public class GroupBookingService {
             group.setRate(rateRepository.findById(request.rateId()).orElse(null));
         }
         group = groupRepository.saveAndFlush(group);
+        getOrCreateMasterFolio(group);
 
         if (request.reservations() != null && !request.reservations().isEmpty()) {
             Set<String> roomPeriodKeys = new HashSet<>();
@@ -200,27 +212,29 @@ public class GroupBookingService {
         if (!hotelAccess.canAccessHotel(group.getHotel().getId())) {
             throw new ForbiddenException("Немає доступу до групи цього готелю");
         }
-        GroupBookingResponse current = details(group);
-        if (current.group().balance().compareTo(ZERO) != 0) {
-            throw new ConflictException("Неможливо закрити групу з ненульовим балансом: " + current.group().balance());
-        }
         for (ReservationEntity reservation : group.getReservations()) {
             if (reservation.getStatus() == ReservationStatus.IN_HOUSE) {
                 lifecycleService.checkOut(reservation.getId());
             } else if (reservation.getStatus() == ReservationStatus.RESERVED) {
-                reservation.setStatus(ReservationStatus.COMPLETED);
-                reservationRepository.save(reservation);
+                lifecycleService.noShow(reservation.getId());
             }
         }
-        return details(groupRepository.findWithReservationsById(groupId).orElseThrow());
+        GroupBookingResponse closed = details(groupRepository.findWithReservationsById(groupId).orElseThrow());
+        if (closed.group().balance().compareTo(ZERO) != 0) {
+            throw new ConflictException("Неможливо закрити групу з ненульовим балансом: " + closed.group().balance());
+        }
+        return closed;
     }
 
     @Transactional(readOnly = true)
     public List<AdminUserResponse> getManagers(Long requestedHotelId) {
         Long hotelId = resolveHotel(requestedHotelId);
-        List<UserEntity> users = userRepository.findAll();
+        List<UserEntity> users = hotelId == null ? new ArrayList<>()
+                : new ArrayList<>(userRepository.findAllByHotel_IdAndRoleNot(hotelId, Role.ADMIN));
+        if (hotelAccess.isAdmin()) {
+            users.addAll(userRepository.findAllByRole(Role.ADMIN));
+        }
         return users.stream()
-                .filter(u -> u.getHotel() == null || u.getHotel().getId().equals(hotelId))
                 .map(u -> new AdminUserResponse(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getHotel() == null ? null : u.getHotel().getId()))
                 .toList();
     }
@@ -236,8 +250,7 @@ public class GroupBookingService {
                 ReservationStatus.COMPLETED,
                 ReservationStatus.NO_SHOW
         );
-        return roomRepository.findAllByCategoryIdAndStatus(categoryId, RoomStatus.AVAILABLE).stream()
-                .filter(room -> room.getHotel() != null && room.getHotel().getId().equals(hotelId))
+        return roomRepository.findAllByHotelIdAndCategoryId(hotelId, categoryId).stream()
                 .filter(room -> !roomUnavailabilityRepository.existsByRoom_IdAndStartAtLessThanAndEndAtGreaterThan(room.getId(), checkOut, checkIn))
                 .filter(room -> !reservationRepository.existsOverlappingReservation(room.getId(), checkIn, checkOut, excludedStatuses))
                 .sorted(Comparator.comparing(RoomEntity::getRoomNumber, Comparator.nullsLast(String::compareTo)))
@@ -378,9 +391,212 @@ public class GroupBookingService {
         return new GroupBookingResponse(summary(group, reservations), group.getNotes(), reservations);
     }
 
+    public FolioEntity getOrCreateMasterFolio(GroupBookingEntity group) {
+        return folioRepository.findFirstByGroupBookingIdOrderByIdAsc(group.getId())
+                .orElseGet(() -> {
+                    FolioEntity masterFolio = FolioEntity.builder()
+                            .hotel(group.getHotel())
+                            .groupBooking(group)
+                            .payer(group.getSourceCompany())
+                            .status(FolioStatus.OPEN)
+                            .totalAmount(BigDecimal.ZERO)
+                            .paidAmount(BigDecimal.ZERO)
+                            .build();
+                    return folioRepository.save(masterFolio);
+                });
+    }
+
+    @Transactional(readOnly = true)
+    public List<FolioResponse> getGroupFolios(Long groupId) {
+        GroupBookingEntity group = groupRepository.findById(groupId)
+                .orElseThrow(() -> new NotFoundException("Групове бронювання не знайдено"));
+        if (!hotelAccess.canAccessHotel(group.getHotel().getId())) {
+            throw new ForbiddenException("Немає доступу до цієї групи");
+        }
+        getOrCreateMasterFolio(group);
+        return folioRepository.findAllByGroupBookingId(groupId)
+                .stream()
+                .map(folioMapper::toResponse)
+                .toList();
+    }
+
+    public FolioResponse createGroupFolio(Long groupId) {
+        GroupBookingEntity group = groupRepository.findById(groupId)
+                .orElseThrow(() -> new NotFoundException("Групове бронювання не знайдено"));
+        if (!hotelAccess.canAccessHotel(group.getHotel().getId())) {
+            throw new ForbiddenException("Немає доступу до цієї групи");
+        }
+        FolioEntity folio = FolioEntity.builder()
+                .hotel(group.getHotel())
+                .groupBooking(group)
+                .payer(group.getSourceCompany())
+                .status(FolioStatus.OPEN)
+                .totalAmount(BigDecimal.ZERO)
+                .paidAmount(BigDecimal.ZERO)
+                .build();
+        return folioMapper.toResponse(folioRepository.save(folio));
+    }
+
+    @Transactional(readOnly = true)
+    public List<GroupAccrualItemResponse> getGroupAccruals(Long groupId) {
+        GroupBookingEntity group = groupRepository.findWithReservationsById(groupId)
+                .orElseThrow(() -> new NotFoundException("Групове бронювання не знайдено"));
+        if (!hotelAccess.canAccessHotel(group.getHotel().getId())) {
+            throw new ForbiddenException("Немає доступу до цієї групи");
+        }
+
+        getOrCreateMasterFolio(group);
+
+        Set<Long> groupFolioIds = folioRepository.findAllByGroupBookingId(groupId)
+                .stream()
+                .map(FolioEntity::getId)
+                .collect(Collectors.toSet());
+
+        List<Long> reservationIds = group.getReservations().stream()
+                .map(ReservationEntity::getId)
+                .toList();
+
+        Map<Long, ReservationEntity> resMap = group.getReservations().stream()
+                .collect(Collectors.toMap(ReservationEntity::getId, r -> r));
+
+        List<AccrualEntity> allAccruals = new ArrayList<>();
+        if (!reservationIds.isEmpty()) {
+            allAccruals.addAll(accrualRepository.findAllByReservationIdIn(reservationIds));
+        }
+
+        for (Long gfId : groupFolioIds) {
+            for (AccrualEntity a : accrualRepository.findAllByFolioId(gfId)) {
+                if (!allAccruals.contains(a)) {
+                    allAccruals.add(a);
+                }
+            }
+        }
+
+        return allAccruals.stream()
+                .filter(AccrualEntity::isActive)
+                .sorted(Comparator.comparing(AccrualEntity::getServiceDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(AccrualEntity::getId))
+                .map(a -> {
+                    ReservationEntity r = a.getReservation() != null
+                            ? resMap.getOrDefault(a.getReservation().getId(), a.getReservation())
+                            : null;
+                    String roomNumber = r != null && r.getRoom() != null ? r.getRoom().getRoomNumber() : "—";
+                    String guestName = r != null && r.getGuestName() != null ? r.getGuestName()
+                            : (r != null && r.getPrimaryGuest() != null
+                                ? ((r.getPrimaryGuest().getLastName() != null ? r.getPrimaryGuest().getLastName() : "") + " " +
+                                   (r.getPrimaryGuest().getFirstName() != null ? r.getPrimaryGuest().getFirstName() : "")).trim()
+                                : "Гість");
+                    Long folioId = a.getFolio() != null ? a.getFolio().getId() : null;
+                    boolean isGroup = folioId != null && groupFolioIds.contains(folioId);
+
+                    boolean isAccomm = a.isIncludedComponent()
+                            || a.getSourceRateComponent() != null
+                            || (a.getName() != null && a.getName().toLowerCase().contains("проживан"));
+
+                    boolean isTax = (a.getFacility() != null && a.getFacility().getType() == FacilityType.TOURIST_TAX)
+                            || (a.getName() != null && a.getName().toLowerCase().contains("туристич"));
+
+                    boolean isMinibar = a.getName() != null && (a.getName().toLowerCase().contains("мінібар") || a.getName().toLowerCase().contains("minibar"));
+
+                    return new GroupAccrualItemResponse(
+                            a.getId(),
+                            r != null ? r.getId() : null,
+                            roomNumber,
+                            guestName,
+                            folioId,
+                            isGroup,
+                            a.getFacility() != null ? a.getFacility().getId() : null,
+                            a.getName(),
+                            a.getUnitPrice(),
+                            a.getQuantity(),
+                            a.getAmount(),
+                            a.getServiceDate(),
+                            isAccomm,
+                            isTax,
+                            isMinibar
+                    );
+                })
+                .toList();
+    }
+
+    public GroupBookingResponse transferAccruals(Long groupId, GroupAccrualTransferRequest request) {
+        GroupBookingEntity group = groupRepository.findWithReservationsById(groupId)
+                .orElseThrow(() -> new NotFoundException("Групове бронювання не знайдено"));
+        if (!hotelAccess.canAccessHotel(group.getHotel().getId())) {
+            throw new ForbiddenException("Немає доступу до цієї групи");
+        }
+
+        FolioEntity targetFolio;
+        if (request.targetFolioId() != null) {
+            targetFolio = folioRepository.findByIdForUpdate(request.targetFolioId())
+                    .orElseThrow(() -> new NotFoundException("Рахунок не знайдено"));
+            if (targetFolio.getGroupBooking() == null || !targetFolio.getGroupBooking().getId().equals(groupId)) {
+                throw new ConflictException("Вибраний рахунок не належить цій групі");
+            }
+        } else {
+            targetFolio = getOrCreateMasterFolio(group);
+        }
+
+        Set<FolioEntity> foliosToRecalculate = new HashSet<>();
+        foliosToRecalculate.add(targetFolio);
+
+        for (Long accrualId : request.accrualIds()) {
+            AccrualEntity accrual = accrualRepository.findByIdForUpdate(accrualId)
+                    .orElseThrow(() -> new NotFoundException("Нарахування " + accrualId + " не знайдено"));
+
+            if (request.returnToGuest()) {
+                if (accrual.getFolio() != null) {
+                    FolioEntity oldFolio = accrual.getFolio();
+                    oldFolio.getAccruals().remove(accrual);
+                    foliosToRecalculate.add(oldFolio);
+                }
+                if (accrual.getReservation() != null) {
+                    List<FolioEntity> resFolios = folioRepository.findAllByReservationId(accrual.getReservation().getId());
+                    FolioEntity resOpenFolio = resFolios.stream()
+                            .filter(f -> f.getStatus() == FolioStatus.OPEN)
+                            .findFirst()
+                            .orElse(null);
+                    if (resOpenFolio != null) {
+                        accrual.setFolio(resOpenFolio);
+                        resOpenFolio.getAccruals().add(accrual);
+                        foliosToRecalculate.add(resOpenFolio);
+                    } else {
+                        accrual.setFolio(null);
+                    }
+                } else {
+                    accrual.setFolio(null);
+                }
+            } else {
+                if (accrual.getFolio() != null && !accrual.getFolio().getId().equals(targetFolio.getId())) {
+                    FolioEntity oldFolio = accrual.getFolio();
+                    oldFolio.getAccruals().remove(accrual);
+                    foliosToRecalculate.add(oldFolio);
+                }
+                accrual.setFolio(targetFolio);
+                if (!targetFolio.getAccruals().contains(accrual)) {
+                    targetFolio.getAccruals().add(accrual);
+                }
+            }
+            accrualRepository.save(accrual);
+        }
+
+        for (FolioEntity f : foliosToRecalculate) {
+            f.recalculateTotalAmount();
+            folioRepository.save(f);
+        }
+
+        return details(groupRepository.findWithReservationsById(groupId).orElseThrow());
+    }
+
     private GroupBookingSummaryResponse summary(GroupBookingEntity group, List<GroupBookingReservationResponse> reservations) {
         BigDecimal total = sum(reservations, GroupBookingReservationResponse::totalAmount);
         BigDecimal paid = sum(reservations, GroupBookingReservationResponse::paidAmount);
+
+        List<FolioEntity> groupFolios = folioRepository.findAllByGroupBookingId(group.getId());
+        for (FolioEntity gf : groupFolios) {
+            total = total.add(gf.getTotalAmount() == null ? ZERO : gf.getTotalAmount());
+            paid = paid.add(gf.getPaidAmount() == null ? ZERO : gf.getPaidAmount());
+        }
         int guests = reservations.stream().mapToInt(item -> item.reservation().adults() + item.reservation().children()).sum();
         boolean allCancelled = !reservations.isEmpty() && reservations.stream().allMatch(item -> item.reservation().status() == ReservationStatus.CANCELLED || item.reservation().status() == ReservationStatus.NO_SHOW);
         boolean allComplete = !reservations.isEmpty() && reservations.stream().allMatch(item -> item.reservation().status() == ReservationStatus.COMPLETED || item.reservation().status() == ReservationStatus.CANCELLED || item.reservation().status() == ReservationStatus.NO_SHOW);

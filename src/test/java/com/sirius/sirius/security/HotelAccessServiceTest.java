@@ -37,7 +37,8 @@ class HotelAccessServiceTest {
                 mock(BalanceAccountRepository.class),
                 mock(CashRegisterRepository.class),
                 mock(ProfileRepository.class),
-                mock(GuestDocumentRepository.class)
+                mock(GuestDocumentRepository.class),
+                new CurrentUser()
         );
     }
 

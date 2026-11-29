@@ -25,11 +25,13 @@ import com.sirius.sirius.document.model.DocumentFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import com.sirius.sirius.store.enums.ReservationStatus;
+import com.sirius.sirius.store.entity.UserEntity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -135,10 +137,11 @@ public class ReservationController {
     @PostMapping("/{id}/confirmation/email")
     public ResponseEntity<Void> sendBookingConfirmationEmail(
             @PathVariable @Positive Long id,
-            @Valid @RequestBody BookingConfirmationEmailRequest request
+            @Valid @RequestBody BookingConfirmationEmailRequest request,
+            @AuthenticationPrincipal UserEntity user
     ) {
-        bookingConfirmationEmailService.send(id, request.email(), request.subject());
-        return ResponseEntity.noContent().build();
+        bookingConfirmationEmailService.send(id, request.email(), request.subjectSuffix(), user);
+        return ResponseEntity.accepted().build();
     }
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")

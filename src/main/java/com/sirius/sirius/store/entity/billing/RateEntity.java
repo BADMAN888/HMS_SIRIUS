@@ -10,8 +10,8 @@ import lombok.experimental.FieldDefaults;
         name = "rates",
         uniqueConstraints = {
                 @UniqueConstraint(
-                        name = "uk_rate_name",
-                        columnNames = "name"
+                        name = "uk_rate_category_name",
+                        columnNames = {"category_id", "name"}
                 )
         }
 )

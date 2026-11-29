@@ -1,6 +1,7 @@
 package com.sirius.sirius.store.entity.billing;
 
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
+import com.sirius.sirius.store.entity.reservation.GroupBookingEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.enums.FolioStatus;
 import jakarta.persistence.*;
@@ -33,6 +34,10 @@ public class FolioEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reservation_id")
     ReservationEntity reservation;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "group_booking_id")
+    GroupBookingEntity groupBooking;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recipient_id")

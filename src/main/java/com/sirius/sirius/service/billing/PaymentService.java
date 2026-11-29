@@ -12,7 +12,6 @@ import com.sirius.sirius.store.entity.billing.BalanceAccountEntity;
 import com.sirius.sirius.store.entity.billing.BalanceTransactionEntity;
 import com.sirius.sirius.store.entity.billing.FolioEntity;
 import com.sirius.sirius.store.entity.billing.PaymentEntity;
-import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.enums.BalanceTransactionType;
 import com.sirius.sirius.store.enums.BalanceAccountStatus;
 import com.sirius.sirius.store.enums.FolioStatus;
@@ -22,10 +21,9 @@ import com.sirius.sirius.store.repository.BalanceTransactionRepository;
 import com.sirius.sirius.store.repository.FolioRepository;
 import com.sirius.sirius.store.repository.PaymentRepository;
 import com.sirius.sirius.security.HotelAccessService;
+import com.sirius.sirius.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -39,6 +37,7 @@ import java.util.List;
 public class PaymentService {
 
     private final PaymentRepository paymentRepository;
+    private final IdempotencyChecker idempotencyChecker;
     private final HotelAccessService hotelAccess;
     private final CashRegisterService cashRegisterService;
     private final FolioRepository folioRepository;
@@ -47,13 +46,13 @@ public class PaymentService {
 
     private final PaymentMapper paymentMapper;
     private final Clock clock;
+    private final CurrentUser currentUser;
 
     public PaymentResponse create(PaymentRequest request) {
-        if (request != null && request.idempotencyKey() != null) {
-            PaymentEntity existing = paymentRepository.findByIdempotencyKey(request.idempotencyKey()).orElse(null);
-            if (existing != null) return paymentMapper.toResponse(existing);
-        }
         validatePayment(request);
+        PaymentEntity repeated = idempotencyChecker.findPayment(request.idempotencyKey(), request.folioId(),
+                request.method(), request.amount());
+        if (repeated != null) return paymentMapper.toResponse(repeated);
 
         FolioEntity folio = folioRepository
                 .findByIdForUpdate(request.folioId())
@@ -67,7 +66,7 @@ public class PaymentService {
         PaymentEntity payment = PaymentEntity.builder()
                 .folio(folio)
                 .payer(folio.getPayer())
-                .performedBy(currentUser())
+                .performedBy(currentUser.getOrNull())
                 .method(request.method())
                 .amount(request.amount())
                 .idempotencyKey(request.idempotencyKey())
@@ -88,10 +87,6 @@ public class PaymentService {
             Long paymentId,
             PaymentRefundRequest request
     ) {
-        if (request != null && request.idempotencyKey() != null) {
-            PaymentEntity existing = paymentRepository.findByIdempotencyKey(request.idempotencyKey()).orElse(null);
-            if (existing != null) return paymentMapper.toResponse(existing);
-        }
         validateRefundRequest(request);
 
         PaymentEntity paymentReference = paymentRepository
@@ -128,6 +123,10 @@ public class PaymentService {
                     "Payment does not belong to the expected folio"
             );
         }
+
+        PaymentEntity repeated = idempotencyChecker.findRefund(request.idempotencyKey(), paymentId,
+                folioId, originalPayment.getMethod(), request.amount());
+        if (repeated != null) return paymentMapper.toResponse(repeated);
 
         validateRefundablePayment(originalPayment);
 
@@ -173,7 +172,7 @@ public class PaymentService {
                 .payer(originalPayment.getPayer() != null
                         ? originalPayment.getPayer()
                         : folio.getPayer())
-                .performedBy(currentUser())
+                .performedBy(currentUser.getOrNull())
                 .method(originalPayment.getMethod())
                 .balanceAccount(balanceAccount)
                 .amount(refundAmount.negate())
@@ -218,10 +217,11 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public List<PaymentResponse> getAll() {
-        return paymentRepository.findAll()
-                .stream()
-                .filter(payment -> payment.getFolio() != null
-                        && hotelAccess.canAccessHotel(payment.getFolio().getHotel().getId()))
+        Long hotelId = hotelAccess.currentHotelId();
+        List<PaymentEntity> payments = hotelAccess.isAdmin()
+                ? paymentRepository.findAll()
+                : hotelId == null ? List.of() : paymentRepository.findAllByFolio_Hotel_Id(hotelId);
+        return payments.stream()
                 .map(paymentMapper::toResponse)
                 .toList();
     }
@@ -300,16 +300,9 @@ public class PaymentService {
         );
         transaction.setCreatedAt(LocalDateTime.now(clock));
         transaction.setPayment(refundPayment);
-        transaction.setPerformedBy(currentUser());
+        transaction.setPerformedBy(currentUser.getOrNull());
 
         balanceTransactionRepository.save(transaction);
-    }
-
-    private UserEntity currentUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getPrincipal() instanceof UserEntity user
-                ? user
-                : null;
     }
 
     private void validatePayment(PaymentRequest request) {

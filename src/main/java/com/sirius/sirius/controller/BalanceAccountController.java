@@ -74,14 +74,10 @@ public class BalanceAccountController {
             @PathVariable @Positive Long profileId,
             @PathVariable @Positive Long hotelId
     ) {
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(
-                        balanceAccountService.getOrCreate(
-                                profileId,
-                                hotelId
-                        )
-                );
+        BalanceAccountService.GetOrCreateResult result =
+                balanceAccountService.getOrCreateResult(profileId, hotelId);
+        HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(result.account());
     }
 
     @PreAuthorize("@hotelAccess.canAccessHotel(#p1)")
@@ -96,7 +92,10 @@ public class BalanceAccountController {
                         profileId,
                         hotelId,
                         request.amount(),
-                        request.description()
+                        request.description(),
+                        request.idempotencyKey(),
+                        request.paymentMethod(),
+                        request.legalEntityId()
                 )
         );
     }
@@ -111,7 +110,6 @@ public class BalanceAccountController {
         );
     }
 
-    @PreAuthorize("@hotelAccess.canAccessAccount(#p0)")
     @PostMapping("/{accountId}/refund")
     public ResponseEntity<BalanceAccountResponse> refund(
             @PathVariable @Positive Long accountId,
@@ -121,7 +119,8 @@ public class BalanceAccountController {
                 balanceAccountService.refund(
                         accountId,
                         request.amount(),
-                        request.description()
+                        request.description(),
+                        request.idempotencyKey()
                 )
         );
     }
@@ -136,7 +135,10 @@ public class BalanceAccountController {
                 balanceAccountService.deposit(
                         accountId,
                         request.amount(),
-                        request.description()
+                        request.description(),
+                        request.idempotencyKey(),
+                        request.paymentMethod(),
+                        request.legalEntityId()
                 )
         );
     }
@@ -149,7 +151,6 @@ public class BalanceAccountController {
         return ResponseEntity.ok(balanceAccountService.close(accountId));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessAccount(#p0)")
     @PostMapping("/{accountId}/debit")
     public ResponseEntity<BalanceAccountResponse> debit(
             @PathVariable @Positive Long accountId,
@@ -159,7 +160,8 @@ public class BalanceAccountController {
                 balanceAccountService.debit(
                         accountId,
                         request.amount(),
-                        request.description()
+                        request.description(),
+                        request.idempotencyKey()
                 )
         );
     }
@@ -213,7 +215,12 @@ public class BalanceAccountController {
             String description,
 
             @Size(max = 64)
-            String idempotencyKey
+            String idempotencyKey,
+
+            com.sirius.sirius.store.enums.PaymentMethod paymentMethod,
+
+            @Positive
+            Long legalEntityId
 
     ) {
     }

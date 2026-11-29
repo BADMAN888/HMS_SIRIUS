@@ -7,11 +7,11 @@ import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.mappers.BalanceAccountMapper;
 import com.sirius.sirius.mappers.BalanceTransactionMapper;
+import com.sirius.sirius.security.CurrentUser;
 import com.sirius.sirius.store.entity.billing.BalanceAccountEntity;
 import com.sirius.sirius.store.entity.billing.BalanceTransactionEntity;
 import com.sirius.sirius.store.entity.billing.FolioEntity;
 import com.sirius.sirius.store.entity.billing.PaymentEntity;
-import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.reservation.ProfileEntity;
 import com.sirius.sirius.store.enums.BalanceAccountStatus;
@@ -26,8 +26,6 @@ import com.sirius.sirius.store.repository.PaymentRepository;
 import com.sirius.sirius.store.repository.ProfileRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -45,11 +43,13 @@ public class BalanceAccountService {
     private final HotelRepository hotelRepository;
     private final FolioRepository folioRepository;
     private final PaymentRepository paymentRepository;
+    private final CashRegisterService cashRegisterService;
 
     private final BalanceAccountMapper balanceAccountMapper;
     private final BalanceTransactionMapper balanceTransactionMapper;
 
     private final Clock clock;
+    private final CurrentUser currentUser;
 
     @Transactional(readOnly = true)
     public BalanceAccountResponse getByProfileAndHotel(
@@ -91,6 +91,11 @@ public class BalanceAccountService {
             Long profileId,
             Long hotelId
     ) {
+        return getOrCreateResult(profileId, hotelId).account();
+    }
+
+    @Transactional
+    public GetOrCreateResult getOrCreateResult(Long profileId, Long hotelId) {
         ProfileEntity profile = profileRepository
                 .findByIdForUpdate(profileId)
                 .orElseThrow(() -> new NotFoundException(
@@ -98,11 +103,12 @@ public class BalanceAccountService {
                 ));
 
         HotelEntity hotel = findHotel(hotelId);
+        validateProfileHotel(profile, hotelId);
 
-        BalanceAccountEntity account = findActiveAccountForUpdate(profileId, hotelId)
-                .orElseGet(() -> createAccount(profile, hotel));
-
-        return balanceAccountMapper.toResponse(account);
+        var activeAccount = findActiveAccountForUpdate(profileId, hotelId);
+        boolean created = activeAccount.isEmpty();
+        BalanceAccountEntity account = activeAccount.orElseGet(() -> createAccount(profile, hotel));
+        return new GetOrCreateResult(balanceAccountMapper.toResponse(account), created);
     }
 
     @Transactional
@@ -117,8 +123,11 @@ public class BalanceAccountService {
                 ));
 
         HotelEntity hotel = findHotel(hotelId);
-        BalanceAccountEntity account = findActiveAccountForUpdate(profileId, hotelId)
-                .orElseGet(() -> createAccount(profile, hotel));
+        validateProfileHotel(profile, hotelId);
+        if (findActiveAccountForUpdate(profileId, hotelId).isPresent()) {
+            throw new ConflictException("Active balance account already exists");
+        }
+        BalanceAccountEntity account = createAccount(profile, hotel);
         return balanceAccountMapper.toResponse(account);
     }
 
@@ -127,9 +136,15 @@ public class BalanceAccountService {
             Long profileId,
             Long hotelId,
             BigDecimal amount,
-            String description
+            String description,
+            String idempotencyKey,
+            PaymentMethod paymentMethod,
+            Long legalEntityId
     ) {
         validateAmount(amount);
+        validateManualOperation(description, idempotencyKey);
+        validateDepositMethod(paymentMethod);
+        validateLegalEntityId(legalEntityId);
 
         ProfileEntity profile = profileRepository
                 .findByIdForUpdate(profileId)
@@ -138,9 +153,14 @@ public class BalanceAccountService {
                 ));
 
         HotelEntity hotel = findHotel(hotelId);
+        validateProfileHotel(profile, hotelId);
 
         BalanceAccountEntity account = findActiveAccountForUpdate(profileId, hotelId)
                 .orElseGet(() -> createAccount(profile, hotel));
+
+        BalanceTransactionEntity repeated = findRepeatedTransaction(idempotencyKey,
+                account, BalanceTransactionType.DEPOSIT, amount, description);
+        if (repeated != null) return balanceAccountMapper.toResponse(account);
 
         validateActive(account);
         validateCreditCapacity(account, amount);
@@ -149,12 +169,14 @@ public class BalanceAccountService {
 
         balanceAccountRepository.save(account);
 
+        cashRegisterService.recordBalanceDeposit(hotelId, legalEntityId, paymentMethod, amount, description);
         createTransaction(
                 account,
                 BalanceTransactionType.DEPOSIT,
                 amount,
                 description,
-                null
+                null,
+                idempotencyKey
         );
 
         return balanceAccountMapper.toResponse(account);
@@ -164,22 +186,34 @@ public class BalanceAccountService {
     public BalanceAccountResponse deposit(
             Long accountId,
             BigDecimal amount,
-            String description
+            String description,
+            String idempotencyKey,
+            PaymentMethod paymentMethod,
+            Long legalEntityId
     ) {
         validateAmount(amount);
+        validateManualOperation(description, idempotencyKey);
+        validateDepositMethod(paymentMethod);
+        validateLegalEntityId(legalEntityId);
 
         BalanceAccountEntity account = getAccountForUpdate(accountId);
+        BalanceTransactionEntity repeated = findRepeatedTransaction(idempotencyKey,
+                account, BalanceTransactionType.DEPOSIT, amount, description);
+        if (repeated != null) return balanceAccountMapper.toResponse(account);
         validateActive(account);
         validateCreditCapacity(account, amount);
         account.setBalance(account.getBalance().add(amount));
         balanceAccountRepository.save(account);
+        cashRegisterService.recordBalanceDeposit(account.getHotel().getId(), legalEntityId,
+                paymentMethod, amount, description);
 
         createTransaction(
                 account,
                 BalanceTransactionType.DEPOSIT,
                 amount,
                 description,
-                null
+                null,
+                idempotencyKey
         );
 
         return balanceAccountMapper.toResponse(account);
@@ -205,11 +239,16 @@ public class BalanceAccountService {
     public BalanceAccountResponse refund(
             Long accountId,
             BigDecimal amount,
-            String description
+            String description,
+            String idempotencyKey
     ) {
         validateAmount(amount);
+        validateManualOperation(description, idempotencyKey);
 
         BalanceAccountEntity account = getAccountForUpdate(accountId);
+        BalanceTransactionEntity repeated = findRepeatedTransaction(idempotencyKey,
+                account, BalanceTransactionType.REFUND, amount, description);
+        if (repeated != null) return balanceAccountMapper.toResponse(account);
         validateActive(account);
         validateCreditCapacity(account, amount);
 
@@ -222,7 +261,8 @@ public class BalanceAccountService {
                 BalanceTransactionType.REFUND,
                 amount,
                 description,
-                null
+                null,
+                idempotencyKey
         );
 
         return balanceAccountMapper.toResponse(account);
@@ -232,11 +272,16 @@ public class BalanceAccountService {
     public BalanceAccountResponse debit(
             Long accountId,
             BigDecimal amount,
-            String description
+            String description,
+            String idempotencyKey
     ) {
         validateAmount(amount);
+        validateManualOperation(description, idempotencyKey);
 
         BalanceAccountEntity account = getAccountForUpdate(accountId);
+        BalanceTransactionEntity repeated = findRepeatedTransaction(idempotencyKey,
+                account, BalanceTransactionType.ADJUSTMENT_DEBIT, amount, description);
+        if (repeated != null) return balanceAccountMapper.toResponse(account);
 
         validateActive(account);
         validateSufficientBalance(account, amount);
@@ -250,7 +295,8 @@ public class BalanceAccountService {
                 BalanceTransactionType.ADJUSTMENT_DEBIT,
                 amount,
                 description,
-                null
+                null,
+                idempotencyKey
         );
 
         return balanceAccountMapper.toResponse(account);
@@ -305,7 +351,7 @@ public class BalanceAccountService {
                 .balanceAccount(account)
                 .payer(folio.getPayer())
                 .idempotencyKey(idempotencyKey)
-                .performedBy(currentUser())
+                .performedBy(currentUser.getOrNull())
                 .amount(amount)
                 .description(description)
                 .paidAt(LocalDateTime.now(clock))
@@ -394,7 +440,7 @@ public class BalanceAccountService {
         PaymentEntity payment = PaymentEntity.builder()
                 .folio(folio).method(PaymentMethod.BALANCE).balanceAccount(account)
                 .payer(folio.getPayer()).idempotencyKey(idempotencyKey)
-                .performedBy(currentUser())
+                .performedBy(currentUser.getOrNull())
                 .amount(amount).description(description).paidAt(LocalDateTime.now(clock)).build();
         PaymentEntity savedPayment = paymentRepository.save(payment);
         folio.addPayment(savedPayment);
@@ -488,6 +534,14 @@ public class BalanceAccountService {
                 ));
     }
 
+    private void validateProfileHotel(ProfileEntity profile, Long hotelId) {
+        if (profile.getHotel() == null
+                || profile.getHotel().getId() == null
+                || !profile.getHotel().getId().equals(hotelId)) {
+            throw new ValidationException("Profile does not belong to the requested hotel");
+        }
+    }
+
     private BalanceAccountEntity getAccountForUpdate(Long accountId) {
         return balanceAccountRepository.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new NotFoundException(
@@ -502,7 +556,7 @@ public class BalanceAccountService {
             String description,
             FolioEntity folio
     ) {
-        createTransaction(account, type, amount, description, folio, null);
+        createTransaction(account, type, amount, description, folio, (PaymentEntity) null);
     }
 
     private void createTransaction(
@@ -512,6 +566,29 @@ public class BalanceAccountService {
             String description,
             FolioEntity folio,
             PaymentEntity payment
+    ) {
+        createTransaction(account, type, amount, description, folio, payment, null);
+    }
+
+    private void createTransaction(
+            BalanceAccountEntity account,
+            BalanceTransactionType type,
+            BigDecimal amount,
+            String description,
+            FolioEntity folio,
+            String idempotencyKey
+    ) {
+        createTransaction(account, type, amount, description, folio, null, idempotencyKey);
+    }
+
+    private void createTransaction(
+            BalanceAccountEntity account,
+            BalanceTransactionType type,
+            BigDecimal amount,
+            String description,
+            FolioEntity folio,
+            PaymentEntity payment,
+            String idempotencyKey
     ) {
         BalanceTransactionEntity transaction =
                 new BalanceTransactionEntity();
@@ -523,7 +600,8 @@ public class BalanceAccountService {
         transaction.setDescription(description);
         transaction.setCreatedAt(LocalDateTime.now(clock));
         transaction.setPayment(payment);
-        transaction.setPerformedBy(currentUser());
+        transaction.setIdempotencyKey(idempotencyKey);
+        transaction.setPerformedBy(currentUser.getOrNull());
 
         if (folio != null) {
             transaction.setFolio(folio);
@@ -531,6 +609,42 @@ public class BalanceAccountService {
         }
 
         balanceTransactionRepository.save(transaction);
+    }
+
+    private BalanceTransactionEntity findRepeatedTransaction(
+            String idempotencyKey,
+            BalanceAccountEntity account,
+            BalanceTransactionType type,
+            BigDecimal amount,
+            String description
+    ) {
+        BalanceTransactionEntity existing = balanceTransactionRepository
+                .findByIdempotencyKey(idempotencyKey).orElse(null);
+        if (existing == null) return null;
+        if (!existing.getBalanceAccount().getId().equals(account.getId())
+                || existing.getType() != type
+                || existing.getAmount().compareTo(amount) != 0
+                || !java.util.Objects.equals(existing.getDescription(), description)) {
+            throw new ConflictException("Idempotency key was already used for a different balance transaction");
+        }
+        return existing;
+    }
+
+    private void validateManualOperation(String description, String idempotencyKey) {
+        if (description == null || description.isBlank()) {
+            throw new ValidationException("Description is required");
+        }
+        validateIdempotencyKey(idempotencyKey);
+    }
+
+    private void validateDepositMethod(PaymentMethod paymentMethod) {
+        if (paymentMethod == null || paymentMethod == PaymentMethod.BALANCE) {
+            throw new ValidationException("Deposit payment method must be CASH, CARD or BANK_TRANSFER");
+        }
+    }
+
+    private void validateLegalEntityId(Long legalEntityId) {
+        if (legalEntityId == null) throw new ValidationException("Legal entity is required for a deposit");
     }
 
     private PaymentEntity findRepeatedBalancePayment(
@@ -556,13 +670,6 @@ public class BalanceAccountService {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             throw new ValidationException("Idempotency key is required for balance payments");
         }
-    }
-
-    private UserEntity currentUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getPrincipal() instanceof UserEntity user
-                ? user
-                : null;
     }
 
     private void validateAmount(BigDecimal amount) {
@@ -656,4 +763,6 @@ public class BalanceAccountService {
             );
         }
     }
+
+    public record GetOrCreateResult(BalanceAccountResponse account, boolean created) {}
 }

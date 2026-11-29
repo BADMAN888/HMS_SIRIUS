@@ -35,6 +35,7 @@ class ReservationLifecycleServiceTest {
     private FolioService folioService;
     private ReservationIncludedBreakfastService includedBreakfastService;
     private ReservationHistoryService historyService;
+    private ReservationChargeRecalculationService chargeRecalculationService;
     private Clock clock;
     private ReservationLifecycleService service;
 
@@ -50,6 +51,7 @@ class ReservationLifecycleServiceTest {
         folioService = mock(FolioService.class);
         includedBreakfastService = mock(ReservationIncludedBreakfastService.class);
         historyService = mock(ReservationHistoryService.class);
+        chargeRecalculationService = mock(ReservationChargeRecalculationService.class);
         clock = Clock.fixed(fixedNow.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
 
         service = new ReservationLifecycleService(
@@ -59,6 +61,7 @@ class ReservationLifecycleServiceTest {
                 folioService,
                 includedBreakfastService,
                 historyService,
+                chargeRecalculationService,
                 clock
         );
 
@@ -89,6 +92,24 @@ class ReservationLifecycleServiceTest {
     @Test
     void checkInFailsIfRoomIsNotAvailable() {
         room.setStatus(RoomStatus.DIRTY);
+
+        ConflictException ex = assertThrows(ConflictException.class, () -> service.checkIn(1L));
+        assertTrue(ex.getMessage().contains("Room cannot be checked in"));
+        assertEquals(ReservationStatus.RESERVED, reservation.getStatus());
+    }
+
+    @Test
+    void checkInFailsIfRoomIsOccupied() {
+        room.setStatus(RoomStatus.OCCUPIED);
+
+        ConflictException ex = assertThrows(ConflictException.class, () -> service.checkIn(1L));
+        assertTrue(ex.getMessage().contains("Room cannot be checked in"));
+        assertEquals(ReservationStatus.RESERVED, reservation.getStatus());
+    }
+
+    @Test
+    void checkInFailsIfRoomStatusIsAvailableButRoomIsNotClean() {
+        room.setClean(false);
 
         ConflictException ex = assertThrows(ConflictException.class, () -> service.checkIn(1L));
         assertTrue(ex.getMessage().contains("Room cannot be checked in"));
@@ -148,6 +169,16 @@ class ReservationLifecycleServiceTest {
 
         ConflictException ex = assertThrows(ConflictException.class, () -> service.checkOut(1L));
         assertTrue(ex.getMessage().contains("outstanding balance"));
+    }
+
+    @Test
+    void noShowReversesReservationChargesAndRecordsHistory() {
+        service.noShow(1L);
+
+        assertEquals(ReservationStatus.NO_SHOW, reservation.getStatus());
+        verify(chargeRecalculationService).reverseAllCharges(1L);
+        verify(historyService).record(reservation, "NO_SHOW", "status", ReservationStatus.RESERVED, ReservationStatus.NO_SHOW);
+        verify(includedBreakfastService).cancelRemaining(1L);
     }
 
     @Test

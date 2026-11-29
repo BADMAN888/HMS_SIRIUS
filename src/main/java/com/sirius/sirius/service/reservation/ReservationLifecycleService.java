@@ -34,6 +34,7 @@ public class ReservationLifecycleService {
     private final FolioService folioService;
     private final ReservationIncludedBreakfastService includedBreakfastService;
     private final ReservationHistoryService historyService;
+    private final ReservationChargeRecalculationService chargeRecalculationService;
     private final Clock clock;
 
     public void cancel(Long id) {
@@ -79,7 +80,7 @@ public class ReservationLifecycleService {
 
         RoomEntity room = reservation.getRoom();
 
-        if (room.getStatus() != RoomStatus.AVAILABLE) {
+        if (room.getStatus() != RoomStatus.AVAILABLE || !room.isClean()) {
             throw new ConflictException(
                     "Room cannot be checked in. Current status: "
                             + room.getStatus()
@@ -153,6 +154,7 @@ public class ReservationLifecycleService {
         }
 
         reservation.setStatus(ReservationStatus.NO_SHOW);
+        chargeRecalculationService.reverseAllCharges(reservation.getId());
         historyService.record(reservation, "NO_SHOW", "status", ReservationStatus.RESERVED, ReservationStatus.NO_SHOW);
 
         includedBreakfastService.cancelRemaining(reservation.getId());

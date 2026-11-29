@@ -94,4 +94,30 @@ public class GroupBookingController {
     public ResponseEntity<GroupBookingResponse> close(@PathVariable @Positive Long id) {
         return ResponseEntity.ok(service.close(id));
     }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @GetMapping("/{id}/folios")
+    public ResponseEntity<List<FolioResponse>> getGroupFolios(@PathVariable @Positive Long id) {
+        return ResponseEntity.ok(service.getGroupFolios(id));
+    }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @PostMapping("/{id}/folios")
+    public ResponseEntity<FolioResponse> createGroupFolio(@PathVariable @Positive Long id) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createGroupFolio(id));
+    }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @GetMapping("/{id}/accruals")
+    public ResponseEntity<List<GroupAccrualItemResponse>> getGroupAccruals(@PathVariable @Positive Long id) {
+        return ResponseEntity.ok(service.getGroupAccruals(id));
+    }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @PostMapping("/{id}/accrual-transfers")
+    public ResponseEntity<GroupBookingResponse> transferAccruals(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody GroupAccrualTransferRequest request) {
+        return ResponseEntity.ok(service.transferAccruals(id, request));
+    }
 }

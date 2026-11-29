@@ -89,6 +89,9 @@ public interface ReservationRepository
             LocalDateTime start
     );
 
+    List<ReservationEntity> findAllByRoom_Hotel_IdAndCheckInLessThanAndCheckOutGreaterThanAndStatusNotIn(
+            Long hotelId, LocalDateTime end, LocalDateTime start, Collection<ReservationStatus> excludedStatuses);
+
     List<ReservationEntity> findAllByRoomIdAndCheckInLessThanAndCheckOutGreaterThan(
             Long roomId,
             LocalDateTime end,

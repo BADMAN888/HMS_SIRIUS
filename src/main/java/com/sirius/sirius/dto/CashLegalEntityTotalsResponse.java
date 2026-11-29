@@ -12,7 +12,9 @@ public record CashLegalEntityTotalsResponse(
         BigDecimal netMovement,
         BigDecimal cash,
         BigDecimal card,
+        BigDecimal cardRefunds,
         BigDecimal bankTransfer,
+        BigDecimal bankRefunds,
         BigDecimal serviceIn,
         BigDecimal serviceOut,
         BigDecimal refunds

@@ -38,9 +38,11 @@ public class RoomCategoryService {
     }
 
     public List<RoomCategoryResponse> getAll() {
-        return roomCategoryRepository.findAll()
-                .stream()
-                .filter(category -> hotelAccess.canAccessHotel(category.getHotel().getId()))
+        Long hotelId = hotelAccess.currentHotelId();
+        List<RoomCategoryEntity> categories = hotelAccess.isAdmin()
+                ? roomCategoryRepository.findAll()
+                : hotelId == null ? List.of() : roomCategoryRepository.findAllByHotelId(hotelId);
+        return categories.stream()
                 .map(roomCategoryMapper::toResponse)
                 .toList();
     }

@@ -1,6 +1,7 @@
 package com.sirius.sirius.security;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -21,8 +22,11 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
+    private final AuthIpRateLimitFilter authIpRateLimitFilter;
     private final SecurityErrorResponseWriter errorResponseWriter;
     private final CorsConfig corsConfig;
+    @Value("${app.swagger.enabled:false}")
+    private boolean swaggerEnabled;
 
     @Bean
     public SecurityFilterChain securityFilterChain(
@@ -57,18 +61,26 @@ public class SecurityConfig {
                                         )
                         )
                 )
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/auth/**",
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers("/auth/logout-all").authenticated();
+                    auth.requestMatchers("/auth/**").permitAll();
+                    auth.requestMatchers("/actuator/health").permitAll();
+                    if (swaggerEnabled) {
+                        auth.requestMatchers(
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html"
-                        ).permitAll()
-                        .anyRequest().authenticated()
-                )
+                        ).permitAll();
+                    }
+                    auth.anyRequest().authenticated();
+                })
                 .addFilterBefore(
                         jwtFilter,
                         UsernamePasswordAuthenticationFilter.class
+                )
+                .addFilterBefore(
+                        authIpRateLimitFilter,
+                        JwtFilter.class
                 )
                 .build();
     }

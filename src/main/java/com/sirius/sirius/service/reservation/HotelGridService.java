@@ -48,21 +48,18 @@ public class HotelGridService {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atStartOfDay();
 
-        List<RoomEntity> rooms = roomRepository.findAll().stream()
-                .filter(room -> hotelAccess.canAccessHotel(room.getHotel().getId()))
-                .toList();
+        Long hotelId = hotelAccess.currentHotelId();
+        List<RoomEntity> rooms = hotelAccess.isAdmin()
+                ? roomRepository.findAll()
+                : hotelId == null ? List.of() : roomRepository.findAllByHotelId(hotelId);
 
-        List<ReservationEntity> reservations =
-                reservationRepository
-                        .findAllByCheckInLessThanAndCheckOutGreaterThan(
-                                end,
-                                start
-                        )
-                        .stream()
-                        .filter(reservation -> hotelAccess.canAccessHotel(reservation.getRoom().getHotel().getId()))
-                        .filter(reservation -> reservation.getStatus() != ReservationStatus.CANCELLED
-                                && reservation.getStatus() != ReservationStatus.NO_SHOW)
-                        .toList();
+        List<ReservationStatus> excludedStatuses = List.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW);
+        List<ReservationEntity> reservations = hotelAccess.isAdmin()
+                ? reservationRepository.findAllByCheckInLessThanAndCheckOutGreaterThan(end, start).stream()
+                        .filter(reservation -> !excludedStatuses.contains(reservation.getStatus())).toList()
+                : hotelId == null ? List.of()
+                        : reservationRepository.findAllByRoom_Hotel_IdAndCheckInLessThanAndCheckOutGreaterThanAndStatusNotIn(
+                                hotelId, end, start, excludedStatuses);
 
         Map<Long, List<ReservationEntity>> reservationsByRoom =
                 reservations.stream()

@@ -5,11 +5,9 @@ import com.sirius.sirius.dto.PaymentCorrectionAllocationRequest;
 import com.sirius.sirius.dto.ReservationFinancialCorrectionRequest;
 import com.sirius.sirius.dto.ReservationFinancialCorrectionResponse;
 import com.sirius.sirius.exception.ConflictException;
-import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
-import com.sirius.sirius.exception.UnauthorizedException;
 import com.sirius.sirius.exception.ValidationException;
-import com.sirius.sirius.store.entity.UserEntity;
+import com.sirius.sirius.security.CurrentUser;
 import com.sirius.sirius.store.entity.billing.AccrualEntity;
 import com.sirius.sirius.store.entity.billing.BalanceAccountEntity;
 import com.sirius.sirius.store.entity.billing.BalanceTransactionEntity;
@@ -22,7 +20,6 @@ import com.sirius.sirius.store.enums.BalanceTransactionType;
 import com.sirius.sirius.store.enums.FolioStatus;
 import com.sirius.sirius.store.enums.PaymentMethod;
 import com.sirius.sirius.store.enums.ReservationFinancialCorrectionType;
-import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.AccrualRepository;
 import com.sirius.sirius.store.repository.BalanceAccountRepository;
 import com.sirius.sirius.store.repository.BalanceTransactionRepository;
@@ -30,8 +27,6 @@ import com.sirius.sirius.store.repository.FolioRepository;
 import com.sirius.sirius.store.repository.PaymentRepository;
 import com.sirius.sirius.store.repository.ProfileRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,6 +53,7 @@ public class ReservationFinancialCorrectionService {
     private final ProfileRepository profileRepository;
 
     private final Clock clock;
+    private final CurrentUser currentUser;
 
     private record LockedPayment(
             PaymentEntity payment,
@@ -68,7 +64,9 @@ public class ReservationFinancialCorrectionService {
     public ReservationFinancialCorrectionResponse correct(
             ReservationFinancialCorrectionRequest request
     ) {
-        requireAdmin();
+        currentUser.requireAdmin(
+                "Authenticated user not found",
+                "Only administrators can perform financial corrections");
         validateRequest(request);
 
         AccrualEntity initialAccrual = findAccrual(request.accrualId());
@@ -229,7 +227,7 @@ public class ReservationFinancialCorrectionService {
                         : original.getPayer() != null
                         ? original.getPayer()
                         : original.getFolio().getPayer())
-                .performedBy(getCurrentUser())
+                .performedBy(currentUser.get("Authenticated user not found"))
                 .method(method)
                 .balanceAccount(account)
                 .amount(amount.negate())
@@ -320,7 +318,7 @@ public class ReservationFinancialCorrectionService {
         transaction.setReservation(folio.getReservation());
         transaction.setCreatedAt(LocalDateTime.now(clock));
         transaction.setPayment(payment);
-        transaction.setPerformedBy(getCurrentUser());
+        transaction.setPerformedBy(currentUser.get("Authenticated user not found"));
 
         balanceTransactionRepository.save(transaction);
     }
@@ -587,27 +585,4 @@ public class ReservationFinancialCorrectionService {
         return value.substring(0, maxLength);
     }
 
-    private void requireAdmin() {
-        UserEntity user = getCurrentUser();
-        if (user.getRole() != Role.ADMIN) {
-            throw new ForbiddenException(
-                    "Only administrators can perform financial corrections"
-            );
-        }
-    }
-
-    private UserEntity getCurrentUser() {
-        Authentication authentication =
-                SecurityContextHolder.getContext().getAuthentication();
-
-        if (authentication == null
-                || !authentication.isAuthenticated()
-                || !(authentication.getPrincipal() instanceof UserEntity user)) {
-            throw new UnauthorizedException(
-                    "Authenticated user not found"
-            );
-        }
-
-        return user;
-    }
 }

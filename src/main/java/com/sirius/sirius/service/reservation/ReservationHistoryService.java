@@ -1,6 +1,7 @@
 package com.sirius.sirius.service.reservation;
 
 import com.sirius.sirius.dto.ReservationHistoryResponse;
+import com.sirius.sirius.security.CurrentUser;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationHistoryEntity;
@@ -22,12 +23,12 @@ import java.util.Objects;
 public class ReservationHistoryService {
     private final ReservationHistoryRepository repository;
     private final Clock clock;
+    private final CurrentUser currentUser;
 
     public void record(ReservationEntity reservation, String action, String field, Object oldValue, Object newValue) {
         if (Objects.equals(oldValue, newValue)) return;
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        UserEntity user = authentication != null && authentication.getPrincipal() instanceof UserEntity current
-                ? current : null;
+        UserEntity user = currentUser.getOrNull();
         String userName = user != null && user.getFullName() != null && !user.getFullName().isBlank()
                 ? user.getFullName() : user != null ? user.getEmail() : authentication != null ? authentication.getName() : "system";
         repository.save(ReservationHistoryEntity.builder()

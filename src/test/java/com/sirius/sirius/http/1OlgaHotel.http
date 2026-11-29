@@ -3893,7 +3893,10 @@ Content-Type: application/json
 
 {
   "amount": 50000.00,
-  "description": "Initial profile advance"
+  "description": "Initial profile advance",
+  "idempotencyKey": "profile-advance-{{profile3Id}}-{{hotelId}}",
+  "paymentMethod": "CASH",
+  "legalEntityId": {{legalEntityId}}
 }
 
 > {%

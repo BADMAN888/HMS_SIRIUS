@@ -1,20 +1,23 @@
 package com.sirius.sirius.service.auth;
 
 import com.sirius.sirius.dto.auth.AuthRequest;
+import com.sirius.sirius.dto.auth.RegisterRequest;
 import com.sirius.sirius.dto.auth.AuthResponse;
 import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.exception.UnauthorizedException;
 import com.sirius.sirius.exception.ForbiddenException;
-import com.sirius.sirius.store.entity.RefreshTokenEntity;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.security.JwtService;
 import com.sirius.sirius.store.repository.UserRepository;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Value;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
@@ -24,12 +27,21 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final Clock clock;
+
+    private static final String DUMMY_PASSWORD_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+
+    @Value("${app.auth.max-failed-attempts:5}")
+    private int maxFailedAttempts;
+
+    @Value("${app.auth.lockout-duration:15m}")
+    private Duration lockoutDuration;
 
     @Value("${app.auth.self-registration-enabled:false}")
     private boolean selfRegistrationEnabled;
 
     @Transactional
-    public AuthResponse register(AuthRequest request) {
+    public AuthResponse register(RegisterRequest request) {
         if (!selfRegistrationEnabled) {
             throw new ForbiddenException("Самостійну реєстрацію вимкнено; обліковий запис створює адміністратор готелю");
         }
@@ -54,23 +66,48 @@ public class AuthService {
         return createAuthResponse(user);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = UnauthorizedException.class)
     public AuthResponse login(AuthRequest request) {
-        UserEntity user = userRepository.findByEmailIgnoreCase(normalizeEmail(request.email()))
-                .orElseThrow(() ->
-                        new UnauthorizedException("Invalid credentials")
-                );
+        String password = request.password() == null ? "" : request.password();
+        UserEntity user = userRepository.findByEmailIgnoreCaseForUpdate(normalizeEmail(request.email()))
+                .orElse(null);
 
-        boolean matches = passwordEncoder.matches(
-                request.password(),
-                user.getPassword()
-        );
-
-        if (!matches) {
-            throw new UnauthorizedException("Invalid credentials");
+        if (user == null) {
+            passwordEncoder.matches(password, DUMMY_PASSWORD_HASH);
+            throw invalidCredentials();
         }
 
+        Instant now = clock.instant();
+        boolean matches = passwordEncoder.matches(password, user.getPassword());
+        if (!user.isEnabled()) {
+            throw invalidCredentials();
+        }
+        if (user.getLockedUntil() != null && now.isBefore(user.getLockedUntil())) {
+            throw invalidCredentials();
+        }
+        if (user.getLockedUntil() != null) {
+            user.setLockedUntil(null);
+            user.setFailedLoginAttempts(0);
+        }
+        if (!matches) {
+            int attempts = user.getFailedLoginAttempts() + 1;
+            user.setFailedLoginAttempts(attempts);
+            if (attempts >= maxFailedAttempts) {
+                user.setLockedUntil(now.plus(lockoutDuration));
+            }
+            userRepository.save(user);
+            throw invalidCredentials();
+        }
+
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+
         return createAuthResponse(user);
+    }
+
+    private UnauthorizedException invalidCredentials() {
+        return new UnauthorizedException("Invalid credentials");
     }
 
     private String normalizeEmail(String email) {
@@ -79,17 +116,19 @@ public class AuthService {
 
     @Transactional
     public AuthResponse refresh(String refreshToken) {
-        RefreshTokenEntity rotated =
-                refreshTokenService.rotate(refreshToken);
+        RefreshTokenService.Rotation rotated = refreshTokenService.rotate(refreshToken);
+        if (!rotated.user().isEnabled()) {
+            throw new UnauthorizedException("Invalid refresh token");
+        }
 
         String accessToken =
                 jwtService.generateToken(
-                        rotated.getUser().getEmail()
+                        rotated.user().getEmail()
                 );
 
         return new AuthResponse(
                 accessToken,
-                rotated.getToken()
+                rotated.token()
         );
     }
 
@@ -97,12 +136,11 @@ public class AuthService {
         String accessToken =
                 jwtService.generateToken(user.getEmail());
 
-        RefreshTokenEntity refreshToken =
-                refreshTokenService.create(user);
+        String refreshToken = refreshTokenService.create(user);
 
         return new AuthResponse(
                 accessToken,
-                refreshToken.getToken()
+                refreshToken
         );
     }
 }

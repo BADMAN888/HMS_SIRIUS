@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
 
 @Component
@@ -30,7 +31,11 @@ public class JwtFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
 
-        return path.equals("/auth") || path.startsWith("/auth/");
+        return path.equals("/auth")
+                || path.equals("/auth/login")
+                || path.equals("/auth/register")
+                || path.equals("/auth/refresh")
+                || path.equals("/auth/logout");
     }
 
     @Override
@@ -51,11 +56,14 @@ public class JwtFilter extends OncePerRequestFilter {
 
         try {
             String email = jwtService.extractEmail(token);
+            Instant issuedAt = jwtService.extractIssuedAt(token);
 
             UserEntity user = userRepository.findByEmailIgnoreCase(email)
                     .orElse(null);
 
-            if (user == null) {
+            if (user == null || !user.isEnabled()
+                    || (user.getPasswordChangedAt() != null
+                    && (issuedAt == null || issuedAt.isBefore(user.getPasswordChangedAt())))) {
                 SecurityContextHolder.clearContext();
 
                 errorResponseWriter.write(

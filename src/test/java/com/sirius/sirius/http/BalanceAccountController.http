@@ -40,7 +40,10 @@ Content-Type: application/json
 
 {
   "amount": 1000.00,
-  "description": "HTTP test deposit"
+  "description": "HTTP test deposit",
+  "idempotencyKey": "profile-deposit-{{profileId}}-{{hotelId}}",
+  "paymentMethod": "CASH",
+  "legalEntityId": {{legalEntityId}}
 }
 
 ###
@@ -60,7 +63,8 @@ Content-Type: application/json
 
 {
   "amount": 100.00,
-  "description": "HTTP test refund"
+  "description": "HTTP test refund",
+  "idempotencyKey": "manual-refund-{{accountId}}-01"
 }
 
 ###
@@ -73,7 +77,8 @@ Content-Type: application/json
 
 {
   "amount": 50.00,
-  "description": "HTTP test debit"
+  "description": "HTTP test debit",
+  "idempotencyKey": "manual-debit-{{accountId}}-01"
 }
 
 ###

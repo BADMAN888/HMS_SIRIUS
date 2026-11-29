@@ -53,9 +53,11 @@ public class AccrualService {
     }
 
     public List<AccrualResponse> getAll() {
-        return accrualRepository.findAll()
-                .stream()
-                .filter(accrual -> hotelAccess.canAccessHotel(accrual.getHotel().getId()))
+        Long hotelId = hotelAccess.currentHotelId();
+        List<AccrualEntity> accruals = hotelAccess.isAdmin()
+                ? accrualRepository.findAll()
+                : hotelId == null ? List.of() : accrualRepository.findAllByHotelId(hotelId);
+        return accruals.stream()
                 .map(accrualMapper::toResponse)
                 .toList();
     }

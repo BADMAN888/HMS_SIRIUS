@@ -16,7 +16,6 @@ import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.entity.reservation.ProfileEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.enums.ReservationStatus;
-import com.sirius.sirius.store.enums.RoomStatus;
 import com.sirius.sirius.store.repository.ReservationRepository;
 import com.sirius.sirius.store.repository.RoomRepository;
 import com.sirius.sirius.security.HotelAccessService;
@@ -54,10 +53,6 @@ public class ReservationService {
 
     public ReservationResponse create(ReservationRequest request) {
         RoomEntity room = findRoomForUpdate(request.roomId());
-        if (room.getStatus() != RoomStatus.AVAILABLE) {
-            throw new ConflictException("Room must be clean and available");
-        }
-
         RateEntity rate = validationService.findRate(request.rateId());
 
         RoomCategoryEntity paymentCategory =
@@ -180,6 +175,14 @@ public class ReservationService {
                 .getId()
                 .equals(rate.getId());
 
+        ReservationAvailabilityOptions availabilityOptions = ReservationAvailabilityOptions.DEFAULT;
+        if (keepCurrentRate) {
+            availabilityOptions = availabilityOptions.includingInactiveRate();
+        }
+        if (!reservation.getRoom().getId().equals(request.roomId())) {
+            availabilityOptions = availabilityOptions.includingUnlockedReservationReassignment();
+        }
+
         availabilityService.validateForUpdate(
                 reservation.getId(),
                 room,
@@ -188,14 +191,10 @@ public class ReservationService {
                 request.children(),
                 request.checkIn(),
                 request.checkOut(),
-                keepCurrentRate,
-                !reservation.getRoom().getId().equals(request.roomId())
+                availabilityOptions
         );
 
         if (!reservation.getRoom().getId().equals(room.getId())) {
-            if (room.getStatus() != RoomStatus.AVAILABLE) {
-                throw new ConflictException("Room must be clean and available");
-            }
             reassignUnlockedReservations(
                     reservation,
                     room,
@@ -460,7 +459,7 @@ public class ReservationService {
 
             Long categoryId = conflict.getRoom().getCategory().getId();
             RoomEntity replacement = roomRepository
-                    .findAllByCategoryIdAndStatus(categoryId, RoomStatus.AVAILABLE)
+                    .findAllByHotelIdAndCategoryId(requestedRoom.getHotel().getId(), categoryId)
                     .stream()
                     .filter(candidate -> !candidate.getId().equals(requestedRoom.getId()))
                     .filter(candidate -> availabilityService.isRoomReadyAndAvailable(

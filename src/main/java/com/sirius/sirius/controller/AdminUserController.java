@@ -2,6 +2,8 @@ package com.sirius.sirius.controller;
 
 import com.sirius.sirius.dto.AdminUserRequest;
 import com.sirius.sirius.dto.AdminUserResponse;
+import com.sirius.sirius.dto.AdminUserEnabledRequest;
+import com.sirius.sirius.dto.PasswordResetRequest;
 import com.sirius.sirius.service.auth.AdminUserService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -39,5 +41,23 @@ public class AdminUserController {
             @PathVariable @Positive Long hotelId
     ) {
         return service.assignHotel(userId, hotelId);
+    }
+
+    @PatchMapping("/{userId}/enabled")
+    public ResponseEntity<Void> setEnabled(
+            @PathVariable @Positive Long userId,
+            @Valid @RequestBody AdminUserEnabledRequest request
+    ) {
+        service.setEnabled(userId, request.enabled());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{userId}/password")
+    public ResponseEntity<Void> resetPassword(
+            @PathVariable @Positive Long userId,
+            @Valid @RequestBody PasswordResetRequest request
+    ) {
+        service.resetPassword(userId, request.newPassword());
+        return ResponseEntity.noContent().build();
     }
 }

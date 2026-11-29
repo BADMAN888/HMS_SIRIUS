@@ -29,6 +29,8 @@ public interface RoomRepository extends JpaRepository<RoomEntity, Long> {
 
     List<RoomEntity> findAllByCategoryId(Long categoryId);
 
+    List<RoomEntity> findAllByHotelIdAndCategoryId(Long hotelId, Long categoryId);
+
     List<RoomEntity> findAllByHotelIdAndStatus(
             Long hotelId,
             RoomStatus status

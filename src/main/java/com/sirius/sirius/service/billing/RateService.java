@@ -3,6 +3,7 @@ package com.sirius.sirius.service.billing;
 import com.sirius.sirius.dto.RateRequest;
 import com.sirius.sirius.dto.RateResponse;
 import com.sirius.sirius.exception.NotFoundException;
+import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.mappers.RateMapper;
 import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
@@ -29,6 +30,10 @@ public class RateService {
     public RateResponse create(RateRequest request) {
         RoomCategoryEntity category =
                 findCategoryById(request.categoryId());
+
+        if (rateRepository.existsByCategory_IdAndName(category.getId(), request.name())) {
+            throw new ConflictException("Rate with name: " + request.name() + " already exists in this category");
+        }
 
         RateEntity entity = rateMapper.toEntity(request);
         entity.setCategory(category);
@@ -58,6 +63,10 @@ public class RateService {
 
         RoomCategoryEntity category =
                 findCategoryById(request.categoryId());
+
+        if (rateRepository.existsByCategory_IdAndNameAndIdNot(category.getId(), request.name(), id)) {
+            throw new ConflictException("Rate with name: " + request.name() + " already exists in this category");
+        }
 
         rateMapper.updateEntity(request, entity);
         entity.setCategory(category);

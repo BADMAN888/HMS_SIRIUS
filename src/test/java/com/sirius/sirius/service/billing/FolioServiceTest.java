@@ -70,7 +70,8 @@ class FolioServiceTest {
                 mock(FolioMapper.class),
                 mock(LegalEntityRepository.class),
                 mock(HotelAccessService.class),
-                Clock.systemUTC()
+                Clock.systemUTC(),
+                new com.sirius.sirius.security.CurrentUser()
         );
     }
 

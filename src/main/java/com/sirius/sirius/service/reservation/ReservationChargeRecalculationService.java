@@ -85,6 +85,21 @@ public class ReservationChargeRecalculationService {
         accrualService.createFromDate(lockedReservation, today);
     }
 
+    public void reverseAllCharges(Long reservationId) {
+        ReservationEntity reservation = reservationRepository.findByIdForUpdate(reservationId)
+                .orElseThrow(() -> new NotFoundException("Reservation not found: " + reservationId));
+        List<AccrualEntity> active = accrualRepository.findAllByReservationId(reservationId).stream()
+                .filter(AccrualEntity::isActive)
+                .toList();
+        if (active.isEmpty()) return;
+
+        Map<Long, FolioEntity> affectedFolios = lockAndValidateAffectedFolios(active.stream()
+                .filter(accrual -> accrual.getFolio() != null).toList());
+        active.forEach(accrual -> accrual.setReversed(true));
+        accrualRepository.saveAllAndFlush(active);
+        recalculateAffectedFolios(affectedFolios);
+    }
+
     private Map<Long, FolioEntity> lockAndValidateAffectedFolios(
             List<AccrualEntity> accruals
     ) {

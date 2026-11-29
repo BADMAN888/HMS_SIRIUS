@@ -13,12 +13,22 @@ public interface GuestDocumentMapper {
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "profile", ignore = true)
+    @Mapping(target = "hotel", ignore = true)
+    @Mapping(target = "documentNumberHash", ignore = true)
     GuestDocumentEntity toEntity(GuestDocumentRequest request);
 
+    @Mapping(target = "documentNumber", expression = "java(maskSensitiveNumber(entity.getDocumentNumber()))")
+    @Mapping(target = "recordNumber", expression = "java(maskSensitiveNumber(entity.getRecordNumber()))")
     GuestDocumentResponse toResponse(GuestDocumentEntity entity);
+
+    default String maskSensitiveNumber(String value) {
+        return value == null ? null : "••••";
+    }
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "profile", ignore = true)
+    @Mapping(target = "hotel", ignore = true)
+    @Mapping(target = "documentNumberHash", ignore = true)
     void updateEntity(
             GuestDocumentRequest request,
             @MappingTarget GuestDocumentEntity entity

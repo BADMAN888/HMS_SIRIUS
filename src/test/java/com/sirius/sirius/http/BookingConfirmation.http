@@ -21,12 +21,12 @@ Content-Type: application/json
 
 {
   "email": "guest@example.com",
-  "subject": "Підтвердження бронювання"
+  "subjectSuffix": "Для вашої подорожі"
 }
 
 > {%
     client.test("Sends booking confirmation email", function () {
-        client.assert(response.status === 204, "Expected HTTP 204");
+        client.assert(response.status === 202, "Expected HTTP 202");
     });
 %}
 
