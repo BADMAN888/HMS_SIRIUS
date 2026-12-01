@@ -17,7 +17,7 @@ import java.util.Set;
 
 @Mapper(
         componentModel = "spring",
-        uses = {RoomMapper.class, CompanyMapper.class}
+        uses = {RoomMapper.class, CompanyMapper.class, ProfileMapper.class}
 )
 public interface ReservationMapper {
 
@@ -42,7 +42,7 @@ public interface ReservationMapper {
 
     @Mapping(
             target = "guestIds",
-            expression = "java(entity.getGuests().stream().map(ProfileEntity::getId).collect(java.util.stream.Collectors.toSet()))"
+            expression = "java(entity.getGuests().stream().map(com.sirius.sirius.store.entity.reservation.ProfileEntity::getId).collect(java.util.stream.Collectors.toSet()))"
     )
     @Mapping(
             target = "folioId",

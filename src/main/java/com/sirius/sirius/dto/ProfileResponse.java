@@ -37,6 +37,8 @@ public record ProfileResponse(
 
         boolean inBlackList,
 
+        boolean hasPhoto,
+
         Long hotelId,
 
         Set<GuestDocumentResponse> guestDocuments

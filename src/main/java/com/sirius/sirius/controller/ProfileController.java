@@ -13,9 +13,12 @@ import com.sirius.sirius.service.profile.ProfileService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -117,5 +120,35 @@ public class ProfileController {
         return ResponseEntity.ok(
                 profileService.getReservations(id)
         );
+    }
+
+    @PreAuthorize("@hotelAccess.canAccessProfile(#p0)")
+    @GetMapping("/{id}/photo")
+    public ResponseEntity<byte[]> getPhoto(
+            @PathVariable @Positive Long id
+    ) {
+        var photo = profileService.getPhoto(id);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(photo.contentType()))
+                .body(photo.content());
+    }
+
+    @PreAuthorize("@hotelAccess.canAccessProfile(#p0)")
+    @PostMapping(value = "/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ProfileResponse> uploadPhoto(
+            @PathVariable @Positive Long id,
+            @RequestPart("file") MultipartFile file
+    ) {
+        return ResponseEntity.ok(profileService.uploadPhoto(id, file));
+    }
+
+    @PreAuthorize("@hotelAccess.canAccessProfile(#p0)")
+    @DeleteMapping("/{id}/photo")
+    public ResponseEntity<Void> deletePhoto(
+            @PathVariable @Positive Long id
+    ) {
+        profileService.deletePhoto(id);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -1,0 +1,3 @@
+ALTER TABLE profiles
+    ADD COLUMN IF NOT EXISTS photo BYTEA,
+    ADD COLUMN IF NOT EXISTS photo_content_type VARCHAR(100);

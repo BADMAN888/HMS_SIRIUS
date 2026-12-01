@@ -1,12 +1,16 @@
 package com.sirius.sirius.controller;
 
+import com.sirius.sirius.document.model.DocumentFormat;
+import com.sirius.sirius.document.service.DocumentService;
 import com.sirius.sirius.dto.*;
 import com.sirius.sirius.service.reservation.GroupBookingService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -23,6 +27,7 @@ import java.util.List;
 @PreAuthorize("hasRole('ADMIN')")
 public class GroupBookingController {
     private final GroupBookingService service;
+    private final DocumentService documentService;
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")
     @PostMapping
@@ -127,5 +132,43 @@ public class GroupBookingController {
             @PathVariable @Positive Long id,
             @Valid @RequestBody GroupAccrualTransferRequest request) {
         return ResponseEntity.ok(service.transferAccruals(id, request));
+    }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @GetMapping("/{id}/confirmation")
+    public ResponseEntity<byte[]> getConfirmation(
+            @PathVariable @Positive Long id,
+            @RequestParam(defaultValue = "PDF") DocumentFormat format) {
+        return documentResponse(documentService.generateGroupConfirmation(id, format), false);
+    }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @GetMapping("/{id}/confirmation/preview")
+    public ResponseEntity<byte[]> getConfirmationPreview(@PathVariable @Positive Long id) {
+        return documentResponse(documentService.generateGroupConfirmationPreview(id), true);
+    }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @GetMapping("/{id}/cancellation")
+    public ResponseEntity<byte[]> getCancellation(
+            @PathVariable @Positive Long id,
+            @RequestParam(defaultValue = "PDF") DocumentFormat format) {
+        return documentResponse(documentService.generateGroupCancellation(id, format), false);
+    }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @GetMapping("/{id}/cancellation/preview")
+    public ResponseEntity<byte[]> getCancellationPreview(@PathVariable @Positive Long id) {
+        return documentResponse(documentService.generateGroupCancellationPreview(id), true);
+    }
+
+    private ResponseEntity<byte[]> documentResponse(
+            com.sirius.sirius.document.dto.GeneratedDocument document, boolean inline) {
+        String disposition = inline ? "inline" : "attachment";
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(document.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        disposition + "; filename=\"" + document.fileName() + "\"")
+                .body(document.content());
     }
 }

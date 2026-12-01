@@ -5,6 +5,8 @@ import com.sirius.sirius.document.dto.GeneratedDocument;
 import com.sirius.sirius.document.generator.DocumentGenerator;
 import com.sirius.sirius.document.model.DocumentFormat;
 import com.sirius.sirius.document.model.DocumentType;
+import com.sirius.sirius.dto.GroupBookingResponse;
+import com.sirius.sirius.dto.GroupBookingSummaryResponse;
 import com.sirius.sirius.dto.ProfileResponse;
 import com.sirius.sirius.dto.ReservationResponse;
 import com.sirius.sirius.dto.HotelResponse;
@@ -12,6 +14,7 @@ import com.sirius.sirius.dto.RoomCategoryResponse;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.service.hotel.HotelService;
 import com.sirius.sirius.service.hotel.RoomCategoryService;
+import com.sirius.sirius.service.reservation.GroupBookingService;
 import com.sirius.sirius.service.reservation.ReservationService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,16 +41,18 @@ public class DocumentService {
     private static final int DOCUMENT_CACHE_LIMIT = 24;
     private static final int PREVIEW_CACHE_LIMIT = 8;
     private final ReservationService reservationService;
+    private final GroupBookingService groupBookingService;
     private final HotelService hotelService;
     private final RoomCategoryService roomCategoryService;
     private final Map<DocumentFormat, DocumentGenerator> generators;
     private final Map<DocumentCacheKey, GeneratedDocument> documentCache = new ConcurrentHashMap<>();
     private final Map<PreviewCacheKey, GeneratedDocument> previewCache = new ConcurrentHashMap<>();
 
-    public DocumentService(ReservationService reservationService, HotelService hotelService,
-                           RoomCategoryService roomCategoryService,
+    public DocumentService(ReservationService reservationService, GroupBookingService groupBookingService,
+                           HotelService hotelService, RoomCategoryService roomCategoryService,
                            List<DocumentGenerator> generators) {
         this.reservationService = reservationService;
+        this.groupBookingService = groupBookingService;
         this.hotelService = hotelService;
         this.roomCategoryService = roomCategoryService;
         this.generators = generators.stream().collect(Collectors.toMap(
@@ -68,6 +73,26 @@ public class DocumentService {
     public GeneratedDocument generateBookingConfirmation(Long reservationId, DocumentFormat format) {
         return generateReservationDocument(reservationId, format, DocumentType.BOOKING_CONFIRMATION,
                 "booking-confirmation");
+    }
+
+    @Transactional(readOnly = true)
+    public GeneratedDocument generateGroupConfirmation(Long groupId, DocumentFormat format) {
+        return generateGroupDocument(groupId, format, DocumentType.GROUP_CONFIRMATION,
+                "group-confirmation");
+    }
+
+    @Transactional(readOnly = true)
+    public GeneratedDocument generateGroupCancellation(Long groupId, DocumentFormat format) {
+        return generateGroupDocument(groupId, format, DocumentType.GROUP_CANCELLATION,
+                "group-cancellation");
+    }
+
+    private GeneratedDocument generateGroupDocument(Long groupId, DocumentFormat format,
+                                                  DocumentType type, String filePrefix) {
+        DocumentData data = loadGroupDocumentData(groupId);
+        DocumentCacheKey key = new DocumentCacheKey(groupId, type, format, data);
+        return cached(documentCache, key, DOCUMENT_CACHE_LIMIT,
+                () -> createDocument(groupId, format, type, filePrefix, data));
     }
 
     private GeneratedDocument generateReservationDocument(Long reservationId, DocumentFormat format,
@@ -166,6 +191,72 @@ public class DocumentService {
     @Transactional(readOnly = true)
     public GeneratedDocument generateBookingConfirmationPreview(Long reservationId) {
         return generatePreview(reservationId, DocumentType.BOOKING_CONFIRMATION);
+    }
+
+    @Transactional(readOnly = true)
+    public GeneratedDocument generateGroupConfirmationPreview(Long groupId) {
+        return generateGroupPreview(groupId, DocumentType.GROUP_CONFIRMATION, "group-confirmation");
+    }
+
+    @Transactional(readOnly = true)
+    public GeneratedDocument generateGroupCancellationPreview(Long groupId) {
+        return generateGroupPreview(groupId, DocumentType.GROUP_CANCELLATION, "group-cancellation");
+    }
+
+    private GeneratedDocument generateGroupPreview(Long groupId, DocumentType type, String filePrefix) {
+        DocumentData data = loadGroupDocumentData(groupId);
+        DocumentCacheKey pdfKey = new DocumentCacheKey(groupId, type, DocumentFormat.PDF, data);
+        GeneratedDocument pdf = cached(documentCache, pdfKey, DOCUMENT_CACHE_LIMIT,
+                () -> createDocument(groupId, DocumentFormat.PDF, type, filePrefix, data));
+        PreviewCacheKey previewKey = new PreviewCacheKey(groupId, type, data);
+        return cached(previewCache, previewKey, PREVIEW_CACHE_LIMIT,
+                () -> renderPreview(pdf, filePrefix, groupId));
+    }
+
+    private DocumentData loadGroupDocumentData(Long groupId) {
+        GroupBookingResponse response = groupBookingService.get(groupId);
+        GroupBookingSummaryResponse group = response.group();
+        HotelResponse hotel = group.hotelId() == null ? null : hotelService.getHotelById(group.hotelId());
+        String rateName = response.reservations().stream()
+                .map(item -> item.reservation().rate())
+                .filter(rate -> rate != null && rate.name() != null && !rate.name().isBlank())
+                .map(com.sirius.sirius.dto.RateResponse::name)
+                .findFirst()
+                .orElse(null);
+        String roomsCount = group.reservationCount() + " номерів / rooms";
+        return new DocumentData(
+                hotel == null ? group.hotelName() : hotel.hotelName(),
+                hotel == null ? null : hotel.address(),
+                hotel == null ? null : hotel.phone(),
+                hotel == null ? null : hotel.email(),
+                firstNonBlank(group.organizerName(), group.groupName()),
+                null,
+                group.contactPhone(),
+                group.contactEmail(),
+                null,
+                null,
+                group.reference(),
+                group.checkIn() == null ? null : group.checkIn().toLocalDate().format(DATE_FORMAT),
+                group.checkIn() == null ? null : group.checkIn().toLocalTime().format(TIME_FORMAT),
+                group.checkOut() == null ? null : group.checkOut().toLocalDate().format(DATE_FORMAT),
+                group.checkOut() == null ? null : group.checkOut().toLocalTime().format(TIME_FORMAT),
+                group.groupName(),
+                roomsCount,
+                rateName,
+                guestCount(group.adults(), group.children()),
+                group.status() == null ? null : groupStatusLabel(group.status())
+        );
+    }
+
+    private String groupStatusLabel(String status) {
+        return switch (status) {
+            case "CONFIRMED" -> "Підтверджено / Confirmed";
+            case "IN_HOUSE" -> "Проживає / In house";
+            case "PARTIAL" -> "Частково / Partial";
+            case "COMPLETED" -> "Завершено / Completed";
+            case "CANCELLED" -> "Скасовано / Cancelled";
+            default -> status;
+        };
     }
 
     private GeneratedDocument generatePreview(Long reservationId, DocumentType type) {

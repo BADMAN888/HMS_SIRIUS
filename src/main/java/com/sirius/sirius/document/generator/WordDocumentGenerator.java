@@ -28,8 +28,14 @@ public class WordDocumentGenerator implements DocumentGenerator {
 
     @Override
     public byte[] generate(DocumentType type, DocumentData data) {
-        if (type != DocumentType.REGISTRATION_CARD && type != DocumentType.BOOKING_CONFIRMATION) {
+        if (type != DocumentType.REGISTRATION_CARD
+                && type != DocumentType.BOOKING_CONFIRMATION
+                && type != DocumentType.GROUP_CONFIRMATION
+                && type != DocumentType.GROUP_CANCELLATION) {
             throw new ValidationException("Unsupported Word document type: " + type);
+        }
+        if (type == DocumentType.GROUP_CANCELLATION) {
+            return generateGroupCancellationDocx(data);
         }
         String templateName = type == DocumentType.REGISTRATION_CARD
                 ? "registration-card.docx" : "booking-confirmation.docx";
@@ -66,6 +72,41 @@ public class WordDocumentGenerator implements DocumentGenerator {
             return output.toByteArray();
         } catch (Exception exception) {
             throw new IllegalStateException("Could not generate registration card", exception);
+        }
+    }
+
+    private byte[] generateGroupCancellationDocx(DocumentData data) {
+        try (var doc = new org.apache.poi.xwpf.usermodel.XWPFDocument();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var title = doc.createParagraph();
+            var run = title.createRun();
+            run.setBold(true);
+            run.setFontSize(14);
+            run.setText("ПІДТВЕРДЖЕННЯ АНУЛЮВАННЯ ГРУПИ / GROUP CANCELLATION");
+
+            var rows = java.util.List.of(
+                    Map.entry("Готель / Hotel", valueOrBlank(data.hotelName())),
+                    Map.entry("Номер групи / Group Reference", valueOrBlank(data.reservationNumber())),
+                    Map.entry("Статус / Status", valueOrBlank(data.reservationStatus())),
+                    Map.entry("Назва групи / Group name", valueOrBlank(data.roomNumber())),
+                    Map.entry("Контактна особа / Organizer", valueOrBlank(data.primaryGuestFullName())),
+                    Map.entry("Телефон / Phone", valueOrBlank(data.phoneNumber())),
+                    Map.entry("Email", valueOrBlank(data.email())),
+                    Map.entry("Заїзд / Check-in", (valueOrBlank(data.checkInDate()) + " " + valueOrBlank(data.checkInTime())).trim()),
+                    Map.entry("Виїзд / Check-out", (valueOrBlank(data.checkOutDate()) + " " + valueOrBlank(data.checkOutTime())).trim()),
+                    Map.entry("Кількість номерів / Rooms", valueOrBlank(data.roomCategory())),
+                    Map.entry("Кількість гостей / Guests", valueOrBlank(data.guestCount())),
+                    Map.entry("Тариф / Rate plan", valueOrBlank(data.rateName()))
+            );
+            var table = doc.createTable(rows.size(), 2);
+            for (int i = 0; i < rows.size(); i++) {
+                table.getRow(i).getCell(0).setText(rows.get(i).getKey());
+                table.getRow(i).getCell(1).setText(rows.get(i).getValue());
+            }
+            doc.write(output);
+            return output.toByteArray();
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not generate group cancellation Word document", exception);
         }
     }
 

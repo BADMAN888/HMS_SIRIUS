@@ -32,8 +32,14 @@ public class ExcelDocumentGenerator implements DocumentGenerator {
 
     @Override
     public byte[] generate(DocumentType type, DocumentData data) {
-        if (type != DocumentType.REGISTRATION_CARD && type != DocumentType.BOOKING_CONFIRMATION) {
+        if (type != DocumentType.REGISTRATION_CARD
+                && type != DocumentType.BOOKING_CONFIRMATION
+                && type != DocumentType.GROUP_CONFIRMATION
+                && type != DocumentType.GROUP_CANCELLATION) {
             throw new ValidationException("Unsupported Excel document type: " + type);
+        }
+        if (type == DocumentType.GROUP_CANCELLATION) {
+            return generateGroupCancellationXlsx(data);
         }
         String template = type == DocumentType.REGISTRATION_CARD
                 ? "registration-card.xlsx" : "booking-confirmation.xlsx";
@@ -81,6 +87,39 @@ public class ExcelDocumentGenerator implements DocumentGenerator {
             return output.toByteArray();
         } catch (Exception exception) {
             throw new IllegalStateException("Could not generate registration card Excel file", exception);
+        }
+    }
+
+    private byte[] generateGroupCancellationXlsx(DocumentData data) {
+        try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet("Group Cancellation");
+            var rows = java.util.List.of(
+                    Map.entry("Документ / Document", "ПІДТВЕРДЖЕННЯ АНУЛЮВАННЯ ГРУПИ / GROUP CANCELLATION"),
+                    Map.entry("Готель / Hotel", valueOrBlank(data.hotelName())),
+                    Map.entry("Номер групи / Group Reference", valueOrBlank(data.reservationNumber())),
+                    Map.entry("Статус / Status", valueOrBlank(data.reservationStatus())),
+                    Map.entry("Назва групи / Group name", valueOrBlank(data.roomNumber())),
+                    Map.entry("Контактна особа / Organizer", valueOrBlank(data.primaryGuestFullName())),
+                    Map.entry("Телефон / Phone", valueOrBlank(data.phoneNumber())),
+                    Map.entry("Email", valueOrBlank(data.email())),
+                    Map.entry("Заїзд / Check-in", (valueOrBlank(data.checkInDate()) + " " + valueOrBlank(data.checkInTime())).trim()),
+                    Map.entry("Виїзд / Check-out", (valueOrBlank(data.checkOutDate()) + " " + valueOrBlank(data.checkOutTime())).trim()),
+                    Map.entry("Кількість номерів / Rooms", valueOrBlank(data.roomCategory())),
+                    Map.entry("Кількість гостей / Guests", valueOrBlank(data.guestCount())),
+                    Map.entry("Тариф / Rate plan", valueOrBlank(data.rateName()))
+            );
+            for (int i = 0; i < rows.size(); i++) {
+                Row row = sheet.createRow(i);
+                row.createCell(0).setCellValue(rows.get(i).getKey());
+                row.createCell(1).setCellValue(rows.get(i).getValue());
+            }
+            sheet.autoSizeColumn(0);
+            sheet.autoSizeColumn(1);
+            workbook.write(output);
+            return output.toByteArray();
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not generate group cancellation Excel document", exception);
         }
     }
 

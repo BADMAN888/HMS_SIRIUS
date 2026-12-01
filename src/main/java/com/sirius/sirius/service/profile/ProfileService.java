@@ -33,10 +33,13 @@ import java.util.Set;
 import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.exception.ForbiddenException;
+import com.sirius.sirius.exception.ValidationException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.List;
 
 @Service
@@ -260,5 +263,55 @@ public class ProfileService {
         }
         return hotelRepository.findById(hotelId)
                 .orElseThrow(() -> new NotFoundException("Готель не знайдено"));
+    }
+
+    private static final long MAX_PHOTO_BYTES = 5L * 1024 * 1024;
+    private static final Set<String> ALLOWED_PHOTO_TYPES = Set.of(
+            "image/jpeg", "image/png", "image/webp", "image/gif"
+    );
+
+    public record ProfilePhotoData(byte[] content, String contentType) {}
+
+    @Transactional
+    public ProfileResponse uploadPhoto(Long id, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new ValidationException("Файл фото не може бути порожнім");
+        }
+        if (file.getSize() > MAX_PHOTO_BYTES) {
+            throw new ValidationException("Розмір фото не повинен перевищувати 5 МБ");
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || !ALLOWED_PHOTO_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
+            throw new ValidationException("Підтримуються лише зображення JPEG, PNG, WebP або GIF");
+        }
+        ProfileEntity profile = findProfile(id);
+        try {
+            profile.setPhoto(file.getBytes());
+        } catch (IOException exception) {
+            throw new ValidationException("Не вдалося прочитати файл фото");
+        }
+        profile.setPhotoContentType(contentType);
+        return profileMapper.toResponse(profileRepository.save(profile));
+    }
+
+    public ProfilePhotoData getPhoto(Long id) {
+        ProfileEntity profile = findProfile(id);
+        byte[] photo = profile.getPhoto();
+        if (photo == null || photo.length == 0) {
+            throw new NotFoundException("Фото гостя не знайдено");
+        }
+        String contentType = profile.getPhotoContentType();
+        return new ProfilePhotoData(
+                photo,
+                contentType == null || contentType.isBlank() ? "image/jpeg" : contentType
+        );
+    }
+
+    @Transactional
+    public void deletePhoto(Long id) {
+        ProfileEntity profile = findProfile(id);
+        profile.setPhoto(null);
+        profile.setPhotoContentType(null);
+        profileRepository.save(profile);
     }
 }

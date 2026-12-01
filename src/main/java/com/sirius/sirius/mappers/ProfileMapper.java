@@ -17,15 +17,20 @@ public interface ProfileMapper {
     @Mapping(target = "guestDocuments", ignore = true)
     @Mapping(target = "reservations", ignore = true)
     @Mapping(target = "hotel", ignore = true)
+    @Mapping(target = "photo", ignore = true)
+    @Mapping(target = "photoContentType", ignore = true)
     ProfileEntity toEntity(ProfileRequest request);
 
     @Mapping(target = "hotelId", source = "hotel.id")
+    @Mapping(target = "hasPhoto", expression = "java(entity.getPhoto() != null && entity.getPhoto().length > 0)")
     ProfileResponse toResponse(ProfileEntity entity);
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "guestDocuments", ignore = true)
     @Mapping(target = "reservations", ignore = true)
     @Mapping(target = "hotel", ignore = true)
+    @Mapping(target = "photo", ignore = true)
+    @Mapping(target = "photoContentType", ignore = true)
     void updateEntity(
             ProfileRequest request,
             @MappingTarget ProfileEntity entity

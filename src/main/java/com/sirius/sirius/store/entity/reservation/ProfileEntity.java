@@ -80,6 +80,13 @@ public class ProfileEntity extends CustomerEntity {
     @Builder.Default
     boolean inBlackList = false;
 
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "photo", columnDefinition = "bytea")
+    byte[] photo;
+
+    @Column(name = "photo_content_type", length = 100)
+    String photoContentType;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "hotel_id")
     HotelEntity hotel;

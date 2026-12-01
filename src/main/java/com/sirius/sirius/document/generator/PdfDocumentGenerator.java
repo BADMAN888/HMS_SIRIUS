@@ -44,7 +44,10 @@ public class PdfDocumentGenerator implements DocumentGenerator {
 
     @Override
     public byte[] generate(DocumentType type, DocumentData data) {
-        if (type != DocumentType.REGISTRATION_CARD && type != DocumentType.BOOKING_CONFIRMATION) {
+        if (type != DocumentType.REGISTRATION_CARD
+                && type != DocumentType.BOOKING_CONFIRMATION
+                && type != DocumentType.GROUP_CONFIRMATION
+                && type != DocumentType.GROUP_CANCELLATION) {
             throw new ValidationException("Unsupported PDF document type: " + type);
         }
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -54,14 +57,74 @@ public class PdfDocumentGenerator implements DocumentGenerator {
             try (InputStream fontInput = fontResource.getInputStream();
                  PDPageContentStream content = new PDPageContentStream(document, page)) {
                 PDFont font = PDType0Font.load(document, fontInput);
-                if (type == DocumentType.REGISTRATION_CARD) drawDocument(content, page, font, data);
-                else drawConfirmation(content, page, font, data);
+                switch (type) {
+                    case REGISTRATION_CARD -> drawDocument(content, page, font, data);
+                    case BOOKING_CONFIRMATION -> drawConfirmation(content, page, font, data);
+                    case GROUP_CONFIRMATION -> drawGroupDocument(content, page, font, data, false);
+                    case GROUP_CANCELLATION -> drawGroupDocument(content, page, font, data, true);
+                }
             }
             document.save(output);
             return output.toByteArray();
         } catch (Exception exception) {
             throw new IllegalStateException("Could not generate registration card PDF", exception);
         }
+    }
+
+    private void drawGroupDocument(PDPageContentStream content, PDPage page, PDFont font,
+                                   DocumentData data, boolean cancellation) throws Exception {
+        float x = 38;
+        float width = page.getMediaBox().getWidth() - 76;
+        float gap = 6;
+        float cellWidth = (width - gap) / 2;
+        content.setNonStrokingColor(GOLD);
+        content.addRect(x, 744, 3, 42);
+        content.fill();
+        drawText(content, font, valueOrBlank(data.hotelName()), 11, x + 13, 777, NAVY);
+        String heading = cancellation
+                ? "ПІДТВЕРДЖЕННЯ АНУЛЮВАННЯ ГРУПИ  /  GROUP CANCELLATION"
+                : "ПІДТВЕРДЖЕННЯ ГРУПОВОГО БРОНЮВАННЯ  /  GROUP CONFIRMATION";
+        drawText(content, font, heading, 13.5f, x + 13, 755, Color.BLACK);
+        String contact = String.join("   |   ", Stream.of(data.hotelAddress(), data.hotelPhone(), data.hotelEmail())
+                .filter(value -> value != null && !value.isBlank()).toList());
+        drawText(content, font, contact, 8, x + 13, 738, MUTED);
+
+        String leadUa = cancellation
+                ? "Групове бронювання анульовано. Збережіть номер звернення для вашого обліку."
+                : "Дякуємо за групове бронювання. Збережіть номер підтвердження для звернень до готелю.";
+        String leadEn = cancellation
+                ? "This group booking has been cancelled. Keep this reference number for your records."
+                : "Thank you for your group reservation. Keep this confirmation number for your records.";
+        drawText(content, font, leadUa, 8.4f, x, 713, MUTED);
+        drawText(content, font, leadEn, 8.4f, x, 700, MUTED);
+        section(content, font, "ДЕТАЛІ ГРУПИ / GROUP DETAILS", x, 675);
+
+        field(content, font, x, 656, cellWidth, "Номер групи / Group Reference",
+                data.reservationNumber(), PALE_ALT);
+        field(content, font, x + cellWidth + gap, 656, cellWidth, "Статус / Status",
+                data.reservationStatus(), PALE_ALT);
+        field(content, font, x, 621, cellWidth, "Назва групи / Group name",
+                data.roomNumber(), PALE);
+        field(content, font, x + cellWidth + gap, 621, cellWidth, "Контактна особа / Organizer",
+                data.primaryGuestFullName(), PALE);
+        field(content, font, x, 586, cellWidth, "Телефон / Phone",
+                data.phoneNumber(), PALE_ALT);
+        field(content, font, x + cellWidth + gap, 586, cellWidth, "Email",
+                data.email(), PALE_ALT);
+        field(content, font, x, 551, cellWidth, "Заїзд / Check-in",
+                join(data.checkInDate(), data.checkInTime()), PALE);
+        field(content, font, x + cellWidth + gap, 551, cellWidth, "Виїзд / Check-out",
+                join(data.checkOutDate(), data.checkOutTime()), PALE);
+        field(content, font, x, 516, cellWidth, "Кількість номерів / Rooms",
+                data.roomCategory(), PALE_ALT);
+        field(content, font, x + cellWidth + gap, 516, cellWidth, "Кількість гостей / Guests",
+                data.guestCount(), PALE_ALT);
+        field(content, font, x, 481, width, "Тариф / Rate plan", data.rateName(), PALE);
+
+        drawText(content, font, "Якщо вам потрібна допомога зі змінами групового бронювання, зв’яжіться з готелем.",
+                8.2f, x, 442, MUTED);
+        drawText(content, font, "For changes or assistance, please contact the hotel using the details above.",
+                8.2f, x, 429, MUTED);
     }
 
     private void drawConfirmation(PDPageContentStream content, PDPage page, PDFont font, DocumentData data)
