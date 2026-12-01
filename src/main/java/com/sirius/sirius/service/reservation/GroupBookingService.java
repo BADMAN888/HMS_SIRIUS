@@ -473,7 +473,6 @@ public class GroupBookingService {
         }
 
         return allAccruals.stream()
-                .filter(AccrualEntity::isActive)
                 .sorted(Comparator.comparing(AccrualEntity::getServiceDate, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(AccrualEntity::getId))
                 .map(a -> {
@@ -500,17 +499,27 @@ public class GroupBookingService {
 
                     return new GroupAccrualItemResponse(
                             a.getId(),
+                            a.getHotel().getId(),
                             r != null ? r.getId() : null,
+                            a.getRecipient() != null ? a.getRecipient().getId() : null,
                             roomNumber,
                             guestName,
                             folioId,
                             isGroup,
                             a.getFacility() != null ? a.getFacility().getId() : null,
+                            a.getServiceComponent() != null ? a.getServiceComponent().getId() : null,
+                            a.getSourceRateComponent() != null ? a.getSourceRateComponent().getId() : null,
+                            a.isIncludedComponent(),
+                            a.getComponentPriceSource() != null ? a.getComponentPriceSource().name() : null,
+                            a.getComponentQuantityBasis() != null ? a.getComponentQuantityBasis().name() : null,
+                            a.getComponentMultiplier(),
                             a.getName(),
                             a.getUnitPrice(),
                             a.getQuantity(),
                             a.getAmount(),
                             a.getServiceDate(),
+                            a.getAccruedAt(),
+                            a.isActive(),
                             isAccomm,
                             isTax,
                             isMinibar

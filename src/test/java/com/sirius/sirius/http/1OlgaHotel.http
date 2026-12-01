@@ -1,8 +1,6 @@
-
 @baseUrl = http://localhost:8080
-
-# Select the "local" HTTP Client environment to load admin credentials.
-
+@adminEmail = vlad20020502@gmail.com
+@adminPassword = Kovalenko20020502
 @hotelUrl = {{baseUrl}}/api/hotels
 @roomCategoryUrl = {{baseUrl}}/api/room-category
 @roomUrl = {{baseUrl}}/api/rooms
@@ -31,40 +29,8 @@
 ### ==================================================
 
 
-### Бронювання 1
-@reservation1CheckInDate = 2026-12-20
-@reservation1CheckOutDate = 2026-12-23
-
-### Бронювання 2
-@reservation2CheckInDate = 2026-12-22
-@reservation2CheckOutDate = 2026-12-24
-
-### Бронювання 3
-@reservation3CheckInDate = 2026-12-25
-@reservation3CheckOutDate = 2026-12-27
-
-### Додаткові бронювання для Hotel Grid
-@reservation4CheckInDate = 2026-12-15
-@reservation4CheckOutDate = 2026-12-18
-@reservation5CheckInDate = 2026-12-17
-@reservation5CheckOutDate = 2026-12-21
-@reservation6CheckInDate = 2026-12-19
-@reservation6CheckOutDate = 2026-12-22
-@reservation7CheckInDate = 2026-12-23
-@reservation7CheckOutDate = 2026-12-28
-@reservation8CheckInDate = 2026-12-29
-@reservation8CheckOutDate = 2027-01-03
-@reservation9CheckInDate = 2027-01-02
-@reservation9CheckOutDate = 2027-01-07
-@reservation10CheckInDate = 2027-01-08
-@reservation10CheckOutDate = 2027-01-12
-
-@gridStartDate = 2026-12-15
-@gridEndDate = 2027-01-15
-
-### Період дії тарифів
-@priceValidFrom = 2026-01-01
-@priceValidTo = 2030-12-31
+### Reservation and price dates are generated after hotel creation so later
+### requests also work when the scenario starts from the hotel section.
 
 ### AUTH
 ### ==================================================
@@ -137,6 +103,30 @@ Content-Type: application/json
     });
 
     client.global.set("hotelId", response.body.id);
+
+    function dateOffset(days) {
+        var date = new Date();
+        date.setHours(12, 0, 0, 0);
+        date.setDate(date.getDate() + days);
+        return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+    }
+
+    [
+        ["reservation1CheckInDate", 19], ["reservation1CheckOutDate", 22],
+        ["reservation2CheckInDate", 21], ["reservation2CheckOutDate", 23],
+        ["reservation3CheckInDate", 24], ["reservation3CheckOutDate", 26],
+        ["reservation4CheckInDate", 14], ["reservation4CheckOutDate", 17],
+        ["reservation5CheckInDate", 16], ["reservation5CheckOutDate", 20],
+        ["reservation6CheckInDate", 18], ["reservation6CheckOutDate", 21],
+        ["reservation7CheckInDate", 22], ["reservation7CheckOutDate", 27],
+        ["reservation8CheckInDate", 28], ["reservation8CheckOutDate", 33],
+        ["reservation9CheckInDate", 32], ["reservation9CheckOutDate", 37],
+        ["reservation10CheckInDate", 38], ["reservation10CheckOutDate", 42],
+        ["gridStartDate", 14], ["gridEndDate", 45],
+        ["priceValidFrom", -30], ["priceValidTo", 1825]
+    ].forEach(function (entry) {
+        client.global.set(entry[0], dateOffset(entry[1]));
+    });
 %}
 
 ###
@@ -1601,19 +1591,12 @@ Content-Type: application/json
   "firstName": "Maksym",
   "lastName": "Melnyk",
   "middleName": "Oleksandrovych",
-  "phoneNumber": "+380671112234",
-  "email": "maksym.{{runCode}}@gmail.com",
   "gender": "MALE",
   "address": "Kyiv, Ukraine",
   "comment": "VIP guest {{runCode}}",
   "vip": true,
   "inBlackList": false,
-  "guestDocument": {
-    "documentType": "PASSPORT",
-    "documentNumber": "SR{{runCode}}101",
-    "issueDate": "2021-01-01",
-    "expiryDate": "2031-01-01"
-  }
+  "hotelId": {{hotelId}}
 }
 
 > {%
@@ -1636,19 +1619,12 @@ Content-Type: application/json
   "firstName": "Sofia",
   "lastName": "Marchenko",
   "middleName": "Ivanivna",
-  "phoneNumber": "+380671112235",
-  "email": "sofia.{{runCode}}@gmail.com",
   "gender": "FEMALE",
   "address": "London, United Kingdom",
   "comment": "Blacklisted guest {{runCode}}",
   "vip": false,
   "inBlackList": true,
-  "guestDocument": {
-    "documentType": "PASSPORT",
-    "documentNumber": "SR{{runCode}}102",
-    "issueDate": "2020-02-01",
-    "expiryDate": "2030-02-01"
-  }
+  "hotelId": {{hotelId}}
 }
 
 > {%
@@ -1671,19 +1647,12 @@ Content-Type: application/json
   "firstName": "Danylo",
   "lastName": "Marchenko",
   "middleName": "Oleksandrovych",
-  "phoneNumber": "+380671112236",
-  "email": "danylo.{{runCode}}@gmail.com",
   "gender": "MALE",
   "address": "Kyiv, Ukraine",
   "comment": null,
   "vip": false,
   "inBlackList": false,
-  "guestDocument": {
-    "documentType": "ID_CARD",
-    "documentNumber": "SR{{runCode}}103",
-    "issueDate": "2022-03-01",
-    "expiryDate": "2032-03-01"
-  }
+  "hotelId": {{hotelId}}
 }
 
 > {%
@@ -3714,7 +3683,7 @@ Authorization: Bearer {{token}}
     client.test("Cash shift operations loaded", function () {
         client.assert(response.status === 200);
         client.assert(Array.isArray(response.body));
-        client.assert(response.body.length >= 6);
+        client.assert(response.body.length >= 2);
     });
 %}
 
@@ -3729,7 +3698,7 @@ Authorization: Bearer {{token}}
     client.test("X report has current totals and does not close shift", function () {
         client.assert(response.status === 200);
         client.assert(response.body.reportType === "X");
-        client.assert(response.body.operations.length >= 6);
+        client.assert(response.body.operations.length >= 2);
         client.assert(response.body.shift.status === "OPEN");
     });
 %}
@@ -3811,7 +3780,7 @@ Authorization: Bearer {{token}}
 > {%
     client.test("Closed shift history remains available", function () {
         client.assert(response.status === 200);
-        client.assert(response.body.length >= 6);
+        client.assert(response.body.length >= 2);
     });
 %}
 

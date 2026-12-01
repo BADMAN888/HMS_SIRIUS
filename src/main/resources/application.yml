@@ -4,9 +4,10 @@ spring:
     port: ${SMTP_PORT:25}
     username: ${SMTP_USERNAME:}
     password: ${SMTP_PASSWORD:}
+
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/sirius}
-    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:}}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5433/${DB_NAME:sirius}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:HMS_sirius}}
     password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:}}
     driver-class-name: org.postgresql.Driver
 
@@ -29,11 +30,15 @@ security:
 app:
   cash:
     auto-open-shift: ${APP_CASH_AUTO_OPEN_SHIFT:true}
+
   swagger:
     enabled: ${APP_SWAGGER_ENABLED:false}
+
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200}
+
   time-zone: ${APP_TIME_ZONE:Europe/Kyiv}
+
   auth:
     self-registration-enabled: ${APP_SELF_REGISTRATION_ENABLED:false}
     max-failed-attempts: ${APP_AUTH_MAX_FAILED_ATTEMPTS:5}
@@ -42,14 +47,17 @@ app:
       max-requests: ${APP_AUTH_RATE_LIMIT_MAX_REQUESTS:10}
       window: ${APP_AUTH_RATE_LIMIT_WINDOW:1m}
     refresh-token-cleanup-interval: ${APP_AUTH_REFRESH_TOKEN_CLEANUP_INTERVAL:1h}
+
   bootstrap-admin:
     email: ${APP_BOOTSTRAP_ADMIN_EMAIL:}
     password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
+
   mail:
     from: ${APP_MAIL_FROM:}
     confirmation:
       max-per-reservation-per-hour: ${APP_MAIL_CONFIRMATION_MAX_PER_RESERVATION_PER_HOUR:5}
       max-per-user-per-hour: ${APP_MAIL_CONFIRMATION_MAX_PER_USER_PER_HOUR:20}
+
   data-encryption:
     key-id: ${APP_DATA_ENCRYPTION_KEY_ID:v1}
     key-base64: ${APP_DATA_ENCRYPTION_KEY_BASE64:}
