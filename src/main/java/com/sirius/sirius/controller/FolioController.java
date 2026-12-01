@@ -2,6 +2,7 @@
 package com.sirius.sirius.controller;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import com.sirius.sirius.dto.FolioConsolidateRequest;
 import com.sirius.sirius.dto.FolioReopenRequest;
 import com.sirius.sirius.dto.FolioRequest;
 import com.sirius.sirius.dto.FolioPartiesRequest;
@@ -120,5 +121,13 @@ public class FolioController {
         return ResponseEntity.ok(
                 folioService.reopen(id, request.reason())
         );
+    }
+
+    @PreAuthorize("@hotelAccess.canAccessReservation(#p0.reservationId())")
+    @PostMapping("/consolidate")
+    public ResponseEntity<FolioResponse> consolidate(
+            @Valid @RequestBody FolioConsolidateRequest request
+    ) {
+        return ResponseEntity.ok(folioService.consolidate(request));
     }
 }

@@ -60,7 +60,7 @@ class GroupBookingManagersTenantAccessTest {
                 mock(ReservationService.class), mock(ReservationLifecycleService.class),
                 mock(ReservationCommentService.class), access, users, mock(CompanyRepository.class),
                 mock(RateRepository.class), mock(RoomRepository.class), mock(RoomUnavailabilityRepository.class),
-                mock(RoomMapper.class), mock(FolioMapper.class), mock(AccrualRepository.class));
+                mock(RoomMapper.class), mock(FolioMapper.class), mock(AccrualRepository.class), mock(com.sirius.sirius.store.repository.PaymentRepository.class), mock(com.sirius.sirius.store.repository.FolioStatusHistoryRepository.class));
     }
 
     private UserEntity user(Long id, String name, Role role, Long hotelId) {

@@ -108,6 +108,14 @@ public class GroupBookingController {
     }
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")
+    @PostMapping("/{id}/folios/consolidate")
+    public ResponseEntity<FolioResponse> consolidateFolios(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody GroupFolioConsolidateRequest request) {
+        return ResponseEntity.ok(service.consolidateFolios(id, request));
+    }
+
+    @PreAuthorize("@hotelAccess.hasAssignedHotel()")
     @GetMapping("/{id}/accruals")
     public ResponseEntity<List<GroupAccrualItemResponse>> getGroupAccruals(@PathVariable @Positive Long id) {
         return ResponseEntity.ok(service.getGroupAccruals(id));

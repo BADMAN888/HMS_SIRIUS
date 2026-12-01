@@ -36,6 +36,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.docker.compose.enabled=false",
         "security.jwt.secret=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         "security.jwt.access-token-ttl=15m",
+        "app.data-encryption.key-id=test",
+        "app.data-encryption.key-base64=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        "app.data-encryption.hash-key-base64=YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU2Nzg=",
         "app.bootstrap-admin.email=integration-admin@sirius.test",
         "app.bootstrap-admin.password=integration-admin-password",
         "app.auth.rate-limit.max-requests=1000",
@@ -46,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Import(IntegrationTestBase.PostgresConfiguration.class)
 @TestInstance(Lifecycle.PER_CLASS)
-abstract class IntegrationTestBase {
+public abstract class IntegrationTestBase {
 
     protected static final String ADMIN_EMAIL = "integration-admin@sirius.test";
     protected static final String ADMIN_PASSWORD = "integration-admin-password";

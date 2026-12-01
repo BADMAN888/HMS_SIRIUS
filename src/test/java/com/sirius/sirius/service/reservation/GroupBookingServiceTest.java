@@ -110,7 +110,7 @@ class GroupBookingServiceTest {
                 lifecycle, mock(ReservationCommentService.class), access, mock(UserRepository.class),
                 mock(CompanyRepository.class), mock(RateRepository.class), mock(RoomRepository.class),
                 mock(RoomUnavailabilityRepository.class), mock(RoomMapper.class), mock(FolioMapper.class),
-                mock(AccrualRepository.class));
+                mock(AccrualRepository.class), mock(com.sirius.sirius.store.repository.PaymentRepository.class), mock(com.sirius.sirius.store.repository.FolioStatusHistoryRepository.class));
         return new Fixture(service, lifecycle, reservationService);
     }
 

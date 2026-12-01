@@ -2,6 +2,7 @@
 package com.sirius.sirius.store.repository;
 
 import com.sirius.sirius.store.entity.billing.FolioEntity;
+import com.sirius.sirius.store.enums.FolioStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -18,6 +19,22 @@ public interface FolioRepository extends JpaRepository<FolioEntity, Long> {
     List<FolioEntity> findAllByGroupBookingId(Long groupBookingId);
 
     Optional<FolioEntity> findFirstByGroupBookingIdOrderByIdAsc(Long groupBookingId);
+
+    Optional<FolioEntity> findFirstByGroupBookingIdAndStatusOrderByIdAsc(
+            Long groupBookingId,
+            FolioStatus status
+    );
+
+    Optional<FolioEntity> findFirstByReservationIdAndGroupBookingIdAndStatusOrderByIdAsc(
+            Long reservationId,
+            Long groupBookingId,
+            FolioStatus status
+    );
+
+    Optional<FolioEntity> findFirstByReservationIdAndGroupBookingIsNullAndStatusOrderByIdAsc(
+            Long reservationId,
+            FolioStatus status
+    );
 
     List<FolioEntity> findAllByReservationIdIn(List<Long> reservationIds);
 

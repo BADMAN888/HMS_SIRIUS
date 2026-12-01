@@ -53,7 +53,7 @@ class GroupBookingRoomAvailabilityTest {
                 groupRepository, hotelRepository, reservationRepository, profileRepository, folioRepository,
                 reservationService, lifecycleService, commentService, hotelAccess, userRepository,
                 companyRepository, rateRepository, roomRepository, unavailabilityRepository, roomMapper,
-                folioMapper, accrualRepository);
+                folioMapper, accrualRepository, mock(com.sirius.sirius.store.repository.PaymentRepository.class), mock(com.sirius.sirius.store.repository.FolioStatusHistoryRepository.class));
 
         LocalDateTime checkIn = LocalDateTime.now().plusMonths(1);
         LocalDateTime checkOut = checkIn.plusDays(2);

@@ -12,4 +12,6 @@ public interface FolioStatusHistoryRepository
     List<FolioStatusHistoryEntity> findAllByFolioIdOrderByChangedAtDesc(
             Long folioId
     );
+
+    void deleteAllByFolioId(Long folioId);
 }

@@ -69,6 +69,7 @@ class FolioServiceTest {
                 folioStatusHistoryRepository,
                 mock(FolioMapper.class),
                 mock(LegalEntityRepository.class),
+                mock(com.sirius.sirius.store.repository.PaymentRepository.class),
                 mock(HotelAccessService.class),
                 Clock.systemUTC(),
                 new com.sirius.sirius.security.CurrentUser()

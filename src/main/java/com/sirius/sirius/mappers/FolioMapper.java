@@ -19,6 +19,8 @@ public interface FolioMapper {
     @Mapping(target = "hotelId", source = "hotel.id")
     @Mapping(target = "reservationId", source = "reservation.id")
     @Mapping(target = "groupBookingId", source = "groupBooking.id")
+    @Mapping(target = "groupBookingName", source = "groupBooking.groupName")
+    @Mapping(target = "groupBookingReference", source = "groupBooking.reference")
     @Mapping(target = "recipientId", source = "recipient.id")
     @Mapping(target = "payerId", source = "payer.id")
     @Mapping(target = "serviceProviderId", source = "serviceProvider.id")

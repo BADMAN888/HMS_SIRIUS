@@ -10,6 +10,7 @@ import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.billing.AccrualEntity;
 import com.sirius.sirius.store.entity.billing.FolioEntity;
+import com.sirius.sirius.store.entity.billing.PaymentEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.entity.reservation.GroupBookingEntity;
@@ -23,8 +24,10 @@ import com.sirius.sirius.store.enums.TaxStatus;
 import com.sirius.sirius.store.repository.AccrualRepository;
 import com.sirius.sirius.store.repository.CompanyRepository;
 import com.sirius.sirius.store.repository.FolioRepository;
+import com.sirius.sirius.store.repository.FolioStatusHistoryRepository;
 import com.sirius.sirius.store.repository.GroupBookingRepository;
 import com.sirius.sirius.store.repository.HotelRepository;
+import com.sirius.sirius.store.repository.PaymentRepository;
 import com.sirius.sirius.store.repository.ProfileRepository;
 import com.sirius.sirius.store.repository.RateRepository;
 import com.sirius.sirius.store.repository.ReservationRepository;
@@ -72,6 +75,8 @@ public class GroupBookingService {
     private final RoomMapper roomMapper;
     private final FolioMapper folioMapper;
     private final AccrualRepository accrualRepository;
+    private final PaymentRepository paymentRepository;
+    private final FolioStatusHistoryRepository folioStatusHistoryRepository;
 
     public GroupBookingResponse create(GroupBookingCreateRequest request) {
         if (!hotelAccess.canAccessHotel(request.hotelId())) throw new ForbiddenException("Немає доступу до вибраного готелю");
@@ -397,6 +402,7 @@ public class GroupBookingService {
                     FolioEntity masterFolio = FolioEntity.builder()
                             .hotel(group.getHotel())
                             .groupBooking(group)
+                            .recipient(group.getSourceCompany())
                             .payer(group.getSourceCompany())
                             .status(FolioStatus.OPEN)
                             .totalAmount(BigDecimal.ZERO)
@@ -413,7 +419,6 @@ public class GroupBookingService {
         if (!hotelAccess.canAccessHotel(group.getHotel().getId())) {
             throw new ForbiddenException("Немає доступу до цієї групи");
         }
-        getOrCreateMasterFolio(group);
         return folioRepository.findAllByGroupBookingId(groupId)
                 .stream()
                 .map(folioMapper::toResponse)
@@ -429,6 +434,7 @@ public class GroupBookingService {
         FolioEntity folio = FolioEntity.builder()
                 .hotel(group.getHotel())
                 .groupBooking(group)
+                .recipient(group.getSourceCompany())
                 .payer(group.getSourceCompany())
                 .status(FolioStatus.OPEN)
                 .totalAmount(BigDecimal.ZERO)
@@ -444,8 +450,6 @@ public class GroupBookingService {
         if (!hotelAccess.canAccessHotel(group.getHotel().getId())) {
             throw new ForbiddenException("Немає доступу до цієї групи");
         }
-
-        getOrCreateMasterFolio(group);
 
         Set<Long> groupFolioIds = folioRepository.findAllByGroupBookingId(groupId)
                 .stream()
@@ -535,19 +539,20 @@ public class GroupBookingService {
             throw new ForbiddenException("Немає доступу до цієї групи");
         }
 
-        FolioEntity targetFolio;
-        if (request.targetFolioId() != null) {
-            targetFolio = folioRepository.findByIdForUpdate(request.targetFolioId())
+        FolioEntity explicitTargetFolio = null;
+        if (!request.returnToGuest() && request.targetFolioId() != null) {
+            explicitTargetFolio = folioRepository.findByIdForUpdate(request.targetFolioId())
                     .orElseThrow(() -> new NotFoundException("Рахунок не знайдено"));
-            if (targetFolio.getGroupBooking() == null || !targetFolio.getGroupBooking().getId().equals(groupId)) {
+            if (explicitTargetFolio.getGroupBooking() == null || !explicitTargetFolio.getGroupBooking().getId().equals(groupId)) {
                 throw new ConflictException("Вибраний рахунок не належить цій групі");
             }
-        } else {
-            targetFolio = getOrCreateMasterFolio(group);
+            if (explicitTargetFolio.getStatus() == FolioStatus.CLOSED) {
+                throw new ConflictException("Неможливо перенести нарахування на закритий рахунок");
+            }
         }
 
         Set<FolioEntity> foliosToRecalculate = new HashSet<>();
-        foliosToRecalculate.add(targetFolio);
+        Set<FolioEntity> targetFolios = new HashSet<>();
 
         for (Long accrualId : request.accrualIds()) {
             AccrualEntity accrual = accrualRepository.findByIdForUpdate(accrualId)
@@ -560,15 +565,17 @@ public class GroupBookingService {
                     foliosToRecalculate.add(oldFolio);
                 }
                 if (accrual.getReservation() != null) {
-                    List<FolioEntity> resFolios = folioRepository.findAllByReservationId(accrual.getReservation().getId());
-                    FolioEntity resOpenFolio = resFolios.stream()
-                            .filter(f -> f.getStatus() == FolioStatus.OPEN)
-                            .findFirst()
+                    FolioEntity resOpenFolio = folioRepository
+                            .findFirstByReservationIdAndGroupBookingIsNullAndStatusOrderByIdAsc(
+                                    accrual.getReservation().getId(), FolioStatus.OPEN)
                             .orElse(null);
                     if (resOpenFolio != null) {
                         accrual.setFolio(resOpenFolio);
-                        resOpenFolio.getAccruals().add(accrual);
+                        if (!resOpenFolio.getAccruals().contains(accrual)) {
+                            resOpenFolio.getAccruals().add(accrual);
+                        }
                         foliosToRecalculate.add(resOpenFolio);
+                        targetFolios.add(resOpenFolio);
                     } else {
                         accrual.setFolio(null);
                     }
@@ -576,6 +583,10 @@ public class GroupBookingService {
                     accrual.setFolio(null);
                 }
             } else {
+                FolioEntity targetFolio = explicitTargetFolio != null
+                        ? explicitTargetFolio
+                        : resolveGroupPayerFolioForAccrual(group, accrual);
+
                 if (accrual.getFolio() != null && !accrual.getFolio().getId().equals(targetFolio.getId())) {
                     FolioEntity oldFolio = accrual.getFolio();
                     oldFolio.getAccruals().remove(accrual);
@@ -585,16 +596,151 @@ public class GroupBookingService {
                 if (!targetFolio.getAccruals().contains(accrual)) {
                     targetFolio.getAccruals().add(accrual);
                 }
+                foliosToRecalculate.add(targetFolio);
+                targetFolios.add(targetFolio);
             }
             accrualRepository.save(accrual);
         }
 
         for (FolioEntity f : foliosToRecalculate) {
-            f.recalculateTotalAmount();
-            folioRepository.save(f);
+            if (!targetFolios.contains(f)
+                    && f.getReservation() != null
+                    && f.getGroupBooking() != null
+                    && f.getGroupBooking().getId().equals(groupId)
+                    && f.getAccruals().isEmpty()
+                    && f.getPayments().isEmpty()
+                    && f.getStatus() == FolioStatus.OPEN) {
+                folioStatusHistoryRepository.deleteAllByFolioId(f.getId());
+                folioRepository.delete(f);
+            } else {
+                f.recalculateTotalAmount();
+                folioRepository.save(f);
+            }
         }
 
         return details(groupRepository.findWithReservationsById(groupId).orElseThrow());
+    }
+
+    private FolioEntity resolveGroupPayerFolioForAccrual(GroupBookingEntity group, AccrualEntity accrual) {
+        ReservationEntity reservation = accrual.getReservation();
+        if (reservation == null) {
+            return getOrCreateMasterFolio(group);
+        }
+        return folioRepository
+                .findFirstByReservationIdAndGroupBookingIdAndStatusOrderByIdAsc(
+                        reservation.getId(), group.getId(), FolioStatus.OPEN)
+                .orElseGet(() -> folioRepository.save(FolioEntity.builder()
+                        .hotel(group.getHotel())
+                        .reservation(reservation)
+                        .groupBooking(group)
+                        .recipient(reservation.getPrimaryGuest())
+                        .payer(group.getSourceCompany())
+                        .status(FolioStatus.OPEN)
+                        .totalAmount(ZERO)
+                        .paidAmount(ZERO)
+                        .build()));
+    }
+
+    public FolioResponse consolidateFolios(Long groupId, GroupFolioConsolidateRequest request) {
+        GroupBookingEntity group = groupRepository.findWithReservationsById(groupId)
+                .orElseThrow(() -> new NotFoundException("Групове бронювання не знайдено"));
+        if (!hotelAccess.canAccessHotel(group.getHotel().getId())) {
+            throw new ForbiddenException("Немає доступу до цієї групи");
+        }
+
+        Set<Long> groupReservationIds = group.getReservations().stream()
+                .map(ReservationEntity::getId)
+                .collect(Collectors.toSet());
+
+        List<Long> uniqueIds = request.folioIds().stream().distinct().toList();
+        List<FolioEntity> sourceFolios = new ArrayList<>();
+        for (Long fid : uniqueIds) {
+            FolioEntity folio = folioRepository.findByIdForUpdate(fid)
+                    .orElseThrow(() -> new NotFoundException("Рахунок №" + fid + " не знайдено"));
+            boolean belongsToGroup = folio.getGroupBooking() != null && folio.getGroupBooking().getId().equals(groupId);
+            boolean belongsToGroupRes = folio.getReservation() != null && groupReservationIds.contains(folio.getReservation().getId());
+            if (!folio.getHotel().getId().equals(group.getHotel().getId()) || (!belongsToGroup && !belongsToGroupRes)) {
+                throw new ConflictException("Рахунок №" + fid + " не належить цій групі або її бронюванням");
+            }
+            if (folio.getStatus() != FolioStatus.OPEN) {
+                throw new ConflictException("Можна об'єднувати лише відкриті рахунки (Рахунок №" + fid + " закрито)");
+            }
+            sourceFolios.add(folio);
+        }
+
+        FolioEntity targetFolio;
+        if (request.targetFolioId() != null) {
+            targetFolio = folioRepository.findByIdForUpdate(request.targetFolioId())
+                    .orElseThrow(() -> new NotFoundException("Цільовий рахунок не знайдено"));
+            if (targetFolio.getGroupBooking() == null || !targetFolio.getGroupBooking().getId().equals(groupId)
+                    || targetFolio.getReservation() != null) {
+                throw new ConflictException("Цільовий рахунок має бути спільним рахунком групи");
+            }
+            if (targetFolio.getStatus() != FolioStatus.OPEN) {
+                throw new ConflictException("Цільовий рахунок групи закритий");
+            }
+        } else {
+            targetFolio = folioRepository.save(FolioEntity.builder()
+                    .hotel(group.getHotel())
+                    .groupBooking(group)
+                    .recipient(group.getSourceCompany())
+                    .payer(group.getSourceCompany())
+                    .status(FolioStatus.OPEN)
+                    .totalAmount(ZERO)
+                    .paidAmount(ZERO)
+                    .build());
+        }
+
+        for (FolioEntity source : sourceFolios) {
+            if (source.getId().equals(targetFolio.getId())) {
+                continue;
+            }
+            for (AccrualEntity accrual : new ArrayList<>(source.getAccruals())) {
+                accrual.setFolio(targetFolio);
+                if (!targetFolio.getAccruals().contains(accrual)) {
+                    targetFolio.getAccruals().add(accrual);
+                }
+                accrualRepository.save(accrual);
+            }
+            for (PaymentEntity payment : new ArrayList<>(source.getPayments())) {
+                payment.setFolio(targetFolio);
+                if (!targetFolio.getPayments().contains(payment)) {
+                    targetFolio.getPayments().add(payment);
+                }
+                paymentRepository.save(payment);
+            }
+            source.getAccruals().clear();
+            source.getPayments().clear();
+            folioStatusHistoryRepository.deleteAllByFolioId(source.getId());
+            folioRepository.delete(source);
+        }
+
+        if (request.accrualIds() != null && !request.accrualIds().isEmpty()) {
+            for (Long accrualId : request.accrualIds().stream().distinct().toList()) {
+                AccrualEntity accrual = accrualRepository.findByIdForUpdate(accrualId)
+                        .orElseThrow(() -> new NotFoundException("Нарахування " + accrualId + " не знайдено"));
+                if (!accrual.getHotel().getId().equals(group.getHotel().getId())) {
+                    throw new ConflictException("Нарахування " + accrualId + " належить іншому готелю");
+                }
+                if (accrual.getFolio() != null && !accrual.getFolio().getId().equals(targetFolio.getId())) {
+                    throw new ConflictException("Нарахування " + accrualId + " вже прив'язане до іншого рахунку");
+                }
+                accrual.setFolio(targetFolio);
+                if (!targetFolio.getAccruals().contains(accrual)) {
+                    targetFolio.getAccruals().add(accrual);
+                }
+                accrualRepository.save(accrual);
+            }
+        }
+
+        targetFolio.recalculateTotalAmount();
+        BigDecimal paidSum = targetFolio.getPayments().stream()
+                .map(PaymentEntity::getAmount)
+                .filter(amount -> amount != null)
+                .reduce(ZERO, BigDecimal::add);
+        targetFolio.setPaidAmount(paidSum);
+
+        return folioMapper.toResponse(folioRepository.save(targetFolio));
     }
 
     private GroupBookingSummaryResponse summary(GroupBookingEntity group, List<GroupBookingReservationResponse> reservations) {
@@ -603,6 +749,9 @@ public class GroupBookingService {
 
         List<FolioEntity> groupFolios = folioRepository.findAllByGroupBookingId(group.getId());
         for (FolioEntity gf : groupFolios) {
+            if (gf.getReservation() != null) {
+                continue;
+            }
             total = total.add(gf.getTotalAmount() == null ? ZERO : gf.getTotalAmount());
             paid = paid.add(gf.getPaidAmount() == null ? ZERO : gf.getPaidAmount());
         }

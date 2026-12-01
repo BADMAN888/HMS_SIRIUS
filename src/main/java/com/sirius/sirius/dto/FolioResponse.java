@@ -17,6 +17,10 @@ public record FolioResponse(
 
         Long groupBookingId,
 
+        String groupBookingName,
+
+        String groupBookingReference,
+
         Long recipientId,
 
         Long payerId,
