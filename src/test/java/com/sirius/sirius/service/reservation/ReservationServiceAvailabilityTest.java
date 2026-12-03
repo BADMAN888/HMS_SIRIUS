@@ -45,6 +45,8 @@ class ReservationServiceAvailabilityTest {
         ReservationIncludedBreakfastService breakfastService = mock(ReservationIncludedBreakfastService.class);
         ReservationHistoryService historyService = mock(ReservationHistoryService.class);
         HotelAccessService hotelAccess = mock(HotelAccessService.class);
+        when(hotelAccess.canAccessReservation(6L)).thenReturn(true);
+        when(hotelAccess.canAccessHotel(1L)).thenReturn(true);
         Clock clock = Clock.systemUTC();
 
         HotelEntity hotel = new HotelEntity();
@@ -117,6 +119,8 @@ class ReservationServiceAvailabilityTest {
         ReservationIncludedBreakfastService breakfastService = mock(ReservationIncludedBreakfastService.class);
         ReservationHistoryService historyService = mock(ReservationHistoryService.class);
         HotelAccessService hotelAccess = mock(HotelAccessService.class);
+        when(hotelAccess.canAccessReservation(6L)).thenReturn(true);
+        when(hotelAccess.canAccessHotel(1L)).thenReturn(true);
         Clock clock = Clock.systemUTC();
 
         HotelEntity hotel = new HotelEntity();

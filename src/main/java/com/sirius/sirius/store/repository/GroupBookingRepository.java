@@ -14,6 +14,7 @@ import java.util.List;
 import com.sirius.sirius.store.enums.ReservationStatus;
 
 public interface GroupBookingRepository extends JpaRepository<GroupBookingEntity, Long> {
+    boolean existsByIdAndHotel_Id(Long id, Long hotelId);
     @Query(value = """
             select g from GroupBookingEntity g
             where (:hotelId is null or g.hotel.id = :hotelId)

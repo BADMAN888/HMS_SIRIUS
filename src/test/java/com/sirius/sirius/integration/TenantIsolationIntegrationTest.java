@@ -16,6 +16,92 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TenantIsolationIntegrationTest extends IntegrationTestBase {
 
     @Test
+    void hotelUserCannotMutateRoomsCategoriesFacilitiesOrRepairsInAnotherHotel() throws Exception {
+        HotelFixture a = hotelFixture("MUTA");
+        HotelFixture b = hotelFixture("MUTB");
+        String email = "mut-" + UUID.randomUUID() + "@sirius.test";
+        String password = "Password12345!";
+        long userId = hotelUser(a.hotelId(), email, password);
+        jdbc.update("update users set role='HOTEL_ADMIN' where id=?", userId);
+        String token = login(email, password).token();
+        long facilityB = id("select id from facilities where hotel_id=? order by id limit 1", b.hotelId());
+        long componentB = id("select id from service_components where rate_id=? order by id limit 1", b.rateId());
+        long repairB = id("""
+                insert into room_unavailabilities (room_id, status, start_at, end_at, reason, created_at)
+                values (?, 'OUT_OF_SERVICE', '2027-01-01 00:00:00', '2027-01-02 00:00:00', 'test', now()) returning id
+                """, b.roomId());
+        String roomBodyB = roomBody(b);
+        String categoryBodyB = categoryBody(b);
+        String facilityBodyB = facilityBody(b);
+
+        assertThat(mvc.perform(post("/api/rooms").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(roomBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(put("/api/rooms/" + b.roomId()).header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(roomBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(delete("/api/rooms/" + b.roomId()).header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+
+        assertThat(mvc.perform(post("/api/room-category").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(categoryBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(put("/api/room-category/" + b.categoryId()).header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(categoryBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(delete("/api/room-category/" + b.categoryId()).header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+
+        assertThat(mvc.perform(post("/api/facilities").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(facilityBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(put("/api/facilities/" + facilityB).header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(facilityBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(patch("/api/facilities/" + facilityB + "/deactivate").header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+
+        String rateBodyB = "{\"name\":\"Other hotel rate\",\"currency\":\"UAH\",\"categoryId\":" + b.categoryId() + ",\"active\":true}";
+        assertThat(mvc.perform(post("/api/rates").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(rateBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(put("/api/rates/" + b.rateId()).header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(rateBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(delete("/api/rates/" + b.rateId()).header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/service-components/rate/" + b.rateId()).header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/service-components/facility/" + facilityB).header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+        String componentBodyB = "{\"rateId\":" + b.rateId() + ",\"facilityId\":" + facilityB
+                + ",\"priceSource\":\"RATE_PRICE\",\"quantityBasis\":\"PER_NIGHT\",\"multiplier\":1,\"included\":true,\"sortOrder\":0,\"active\":true}";
+        assertThat(mvc.perform(post("/api/service-components").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(componentBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(put("/api/service-components/" + componentB).header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(componentBodyB)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(delete("/api/service-components/" + componentB).header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+
+        String repairBody = "{\"roomId\":" + b.roomId() + ",\"status\":\"OUT_OF_SERVICE\",\"startAt\":\"2027-02-01T00:00:00\",\"endAt\":\"2027-02-02T00:00:00\",\"reason\":\"maintenance\"}";
+        assertThat(mvc.perform(post("/api/room-unavailabilities").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(repairBody)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/room-unavailabilities/room/" + b.roomId()).header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(patch("/api/room-unavailabilities/" + repairB + "/finish").header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+        String batchBody = "{\"hotelId\":" + b.hotelId() + ",\"roomIds\":[" + b.roomId()
+                + "],\"status\":\"OUT_OF_SERVICE\",\"startAt\":\"2027-03-01T00:00:00\",\"endAt\":\"2027-03-02T00:00:00\",\"reason\":\"maintenance\"}";
+        assertThat(mvc.perform(post("/api/room-unavailabilities/batch").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(batchBody)).andReturn().getResponse().getStatus()).isEqualTo(403);
+    }
+
+    private String roomBody(HotelFixture h) {
+        return "{\"roomNumber\":\"99\",\"floor\":1,\"status\":\"AVAILABLE\",\"roomView\":\"CITY\",\"hotelId\":"
+                + h.hotelId() + ",\"categoryId\":" + h.categoryId() + "}";
+    }
+
+    private String categoryBody(HotelFixture h) {
+        return "{\"name\":\"CAT-" + suffix() + "\",\"description\":\"test\",\"countOfBeds\":2,\"hotelId\":" + h.hotelId() + "}";
+    }
+
+    private String facilityBody(HotelFixture h) {
+        return "{\"hotelId\":" + h.hotelId() + ",\"name\":\"Service\",\"unit\":\"unit\",\"active\":true,\"type\":\"STANDARD\"}";
+    }
+
+    @Test
     void hotelUserCannotReadUpdateDeleteOtherHotelResources() throws Exception {
         HotelFixture a = hotelFixture("A");
         HotelFixture b = hotelFixture("B");
@@ -42,8 +128,7 @@ class TenantIsolationIntegrationTest extends IntegrationTestBase {
 
         var updRes = mvc.perform(put("/api/reservations/" + reservationB).header("Authorization", auth(token))
                 .contentType(APPLICATION_JSON).content(reservationBody(a))).andReturn().getResponse();
-        System.out.println("UPDRES=" + updRes.getStatus() + " BODY=" + updRes.getContentAsString());
-        assertThat(updRes.getStatus()).isIn(403,404);
+        assertThat(updRes.getStatus()).isEqualTo(403);
 
         int updFolio = mvc.perform(patch("/api/folios/" + folioB + "/parties").header("Authorization", auth(token))
                 .contentType(APPLICATION_JSON).content("{\"reservationId\":"+reservationB+",\"recipientId\":"+b.profileId()+"}"))
@@ -66,8 +151,7 @@ class TenantIsolationIntegrationTest extends IntegrationTestBase {
                 .contentType(APPLICATION_JSON)
                 .content("{\"hotelId\":"+b.hotelId()+",\"reservationId\":"+reservationA+",\"recipientId\":"+a.profileId()+",\"payerId\":"+a.profileId()+"}"))
                 .andReturn().getResponse();
-        System.out.println("CREATEFOLIO=" + createFolio.getStatus() + " BODY=" + createFolio.getContentAsString());
-        assertThat(createFolio.getStatus()).isIn(403,404,409);
+        assertThat(createFolio.getStatus()).isEqualTo(403);
 
         int createReservation = mvc.perform(post("/api/reservations").header("Authorization", auth(token))
                 .contentType(APPLICATION_JSON).content(reservationBodyForHotel(a, b.roomId(), b.rateId(), b.categoryId(), b.profileId())))
@@ -170,6 +254,16 @@ class TenantIsolationIntegrationTest extends IntegrationTestBase {
         int companyRead = mvc.perform(get("/api/companies/" + companyB).header("Authorization", auth(tokenA)))
                 .andReturn().getResponse().getStatus();
         assertThat(companyRead).isIn(403,404);
+
+        String bodyWithForeignCompany = groupBookingBody(a).replace("}", ",\"sourceCompanyId\":" + companyB + "}");
+        int foreignCompanyCreate = mvc.perform(post("/api/group-bookings").header("Authorization", auth(tokenA))
+                .contentType(APPLICATION_JSON).content(bodyWithForeignCompany)).andReturn().getResponse().getStatus();
+        assertThat(foreignCompanyCreate).isEqualTo(403);
+
+        String bodyWithForeignRate = groupBookingBody(a).replace("}", ",\"rateId\":" + b.rateId() + "}");
+        int foreignRateCreate = mvc.perform(post("/api/group-bookings").header("Authorization", auth(tokenA))
+                .contentType(APPLICATION_JSON).content(bodyWithForeignRate)).andReturn().getResponse().getStatus();
+        assertThat(foreignRateCreate).isEqualTo(403);
     }
 
     private String groupBookingBody(HotelFixture h) {
@@ -192,7 +286,7 @@ class TenantIsolationIntegrationTest extends IntegrationTestBase {
                 .content("{\"organizationalLegalForm\":\"LLC\",\"edrpou\":\""+edrpou+"\",\"fullName\":\"LE "+edrpou+"\",\"shortName\":\"LE"+edrpou.substring(0,4)+"\"}"))
                 .andExpect(status().isCreated()).andReturn();
         long leId = objectMapper.readTree(le.getResponse().getContentAsString()).get("id").asLong();
-        mvc.perform(post("/api/hotels/"+h.hotelId()+"/legal-entities").header("Authorization", auth(adminToken))
+        mvc.perform(put("/api/hotels/"+h.hotelId()+"/legal-entities").header("Authorization", auth(adminToken))
                 .contentType(APPLICATION_JSON).content("["+leId+"]")).andExpect(status().isOk());
         MvcResult c = mvc.perform(post("/api/companies").header("Authorization", auth(adminToken))
                 .contentType(APPLICATION_JSON).content("{\"legalEntityId\":"+leId+"}"))

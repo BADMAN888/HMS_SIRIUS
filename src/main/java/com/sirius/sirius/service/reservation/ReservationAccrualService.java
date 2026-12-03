@@ -36,7 +36,9 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -84,7 +86,7 @@ public class ReservationAccrualService {
         if (components.isEmpty()) {
             throw new ConflictException("У тарифі не налаштовано складових для розрахунку");
         }
-        List<AccrualEntity> lines = createComponentAccruals(estimate, checkIn, components);
+        List<AccrualEntity> lines = createComponentAccruals(estimate, checkIn, components, new HashMap<>());
         if (lines.isEmpty()) {
             throw new ConflictException("У тарифі немає включених складових для нарахування");
         }
@@ -297,13 +299,14 @@ public class ReservationAccrualService {
             LocalDate startDate
     ) {
         List<AccrualEntity> accruals = new ArrayList<>();
+        Map<Long, List<ServiceComponentEntity>> childrenByFacility = new HashMap<>();
 
         List<ServiceComponentEntity> rateComponents = serviceComponentRepository
                 .findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(reservation.getRate().getId());
         if (rateComponents.isEmpty()) {
             throw new ConflictException("У тарифі не налаштовано складових для нарахування");
         }
-        accruals.addAll(createComponentAccruals(reservation, startDate, rateComponents));
+        accruals.addAll(createComponentAccruals(reservation, startDate, rateComponents, childrenByFacility));
         if (accruals.isEmpty()) {
             throw new ConflictException("У тарифі немає оплачуваних складових для нарахування");
         }
@@ -320,7 +323,8 @@ public class ReservationAccrualService {
     private List<AccrualEntity> createComponentAccruals(
             ReservationEntity reservation,
             LocalDate startDate,
-            List<ServiceComponentEntity> components
+            List<ServiceComponentEntity> components,
+            Map<Long, List<ServiceComponentEntity>> childrenByFacility
     ) {
         List<AccrualEntity> accruals = new ArrayList<>();
         LocalDate checkOut = reservation.getCheckOut().toLocalDate();
@@ -329,7 +333,7 @@ public class ReservationAccrualService {
         for (ServiceComponentEntity component : components) {
             for (LocalDate date = startDate; date.isBefore(checkOut); date = date.plusDays(1)) {
                 expandComponent(reservation, component, component, date, reservation.getCheckIn().toLocalDate(), BigDecimal.ONE,
-                        guests, new HashSet<>(), accruedAt, accruals);
+                        guests, new HashSet<>(), accruedAt, accruals, childrenByFacility);
             }
         }
         return accruals;
@@ -345,7 +349,8 @@ public class ReservationAccrualService {
             int guests,
             Set<Long> path,
             LocalDateTime accruedAt,
-            List<AccrualEntity> accruals
+            List<AccrualEntity> accruals,
+            Map<Long, List<ServiceComponentEntity>> childrenByFacility
     ) {
         Long facilityId = component.getFacility().getId();
         if (!path.add(facilityId)) {
@@ -355,13 +360,15 @@ public class ReservationAccrualService {
         BigDecimal packageQuantity = componentQuantity(
                 component, date, firstDate, parentQuantity, guests
         );
-        List<ServiceComponentEntity> children = serviceComponentRepository
-                .findAllByParentFacilityIdAndActiveTrueOrderBySortOrderAscIdAsc(facilityId);
+        List<ServiceComponentEntity> children = childrenByFacility.computeIfAbsent(
+                facilityId,
+                serviceComponentRepository::findAllByParentFacilityIdAndActiveTrueOrderBySortOrderAscIdAsc
+        );
 
         if (!children.isEmpty()) {
             for (ServiceComponentEntity child : children) {
                 expandComponent(reservation, child, sourceRateComponent, date, firstDate, packageQuantity,
-                        guests, new HashSet<>(path), accruedAt, accruals);
+                        guests, new HashSet<>(path), accruedAt, accruals, childrenByFacility);
             }
         } else {
             boolean singleOccurrence = component.getQuantityBasis() == ComponentQuantityBasis.FIXED

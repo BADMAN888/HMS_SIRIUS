@@ -19,6 +19,7 @@ class HotelAccessServiceTest {
 
     private ReservationRepository reservations;
     private RoomRepository rooms;
+    private GroupBookingRepository groupBookings;
     private HotelAccessService service;
 
     @BeforeEach
@@ -38,6 +39,8 @@ class HotelAccessServiceTest {
                 mock(CashRegisterRepository.class),
                 mock(ProfileRepository.class),
                 mock(GuestDocumentRepository.class),
+                groupBookings = mock(GroupBookingRepository.class),
+                mock(RoomUnavailabilityRepository.class),
                 new CurrentUser()
         );
     }
@@ -73,6 +76,16 @@ class HotelAccessServiceTest {
         assertTrue(service.canAccessReservation(10L));
         verify(reservations).existsByIdAndRoom_Hotel_Id(10L, 41L);
         verifyNoMoreInteractions(reservations);
+    }
+
+    @Test
+    void groupBookingLookupIsConstrainedToTheAssignedHotel() {
+        authenticate(Role.HOTEL_ADMIN, 41L);
+        when(groupBookings.existsByIdAndHotel_Id(10L, 41L)).thenReturn(true);
+
+        assertTrue(service.canAccessGroupBooking(10L));
+        verify(groupBookings).existsByIdAndHotel_Id(10L, 41L);
+        verifyNoMoreInteractions(groupBookings);
     }
 
     @Test

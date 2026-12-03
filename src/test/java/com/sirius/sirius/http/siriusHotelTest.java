@@ -325,16 +325,16 @@ public class siriusHotelTest extends IntegrationTestBase {
     @Order(7)
     void profilesCompaniesAndDocuments() throws Exception {
         MvcResult pr1 = mvc.perform(post("/api/profiles").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new ProfileRequest("Ivan", "Test", "P", "+380991110001", "p1"+run+"@t.com", Gender.MALE,
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new ProfileRequest("Ivan", "Test", "P", "+380991110001", "p1"+run+"@test.com", Gender.MALE,
                                 LocalDate.of(1990,1,1), null, "addr", "reg", "vip", true, false, hotelId))))
                 .andExpect(status().isCreated()).andReturn();
         profile1Id = id(pr1);
         profile2Id = id(mvc.perform(post("/api/profiles").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new ProfileRequest("Olena", "Guest", null, "+380991110002", "p2"+run+"@t.com", Gender.FEMALE,
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new ProfileRequest("Olena", "Guest", null, "+380991110002", "p2"+run+"@test.com", Gender.FEMALE,
                                 LocalDate.of(1992,2,2), null, "addr", "reg", null, false, false, hotelId))))
                 .andExpect(status().isCreated()).andReturn());
         profile3Id = id(mvc.perform(post("/api/profiles").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new ProfileRequest("Taras", "Balance", null, "+380991110003", "p3"+run+"@t.com", Gender.MALE,
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new ProfileRequest("Taras", "Balance", null, "+380991110003", "p3"+run+"@test.com", Gender.MALE,
                                 LocalDate.of(1988,3,3), null, "addr", "reg", null, false, false, hotelId))))
                 .andExpect(status().isCreated()).andReturn());
 

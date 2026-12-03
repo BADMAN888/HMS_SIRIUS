@@ -39,6 +39,7 @@ public class RoomService {
                                 "Room with id: " + id + " not found"
                         )
                 );
+        requireAccess(room);
 
         return roomMapper.toResponse(room);
     }
@@ -87,6 +88,7 @@ public class RoomService {
             Long hotelId,
             RoomStatus status
     ) {
+        requireHotelAccess(hotelId);
         if (!hotelRepository.existsById(hotelId)) {
             throw new NotFoundException(
                     "Hotel with id: " + hotelId + " not found"
@@ -119,6 +121,9 @@ public class RoomService {
                                 )
                         );
 
+        requireHotelAccess(hotel.getId());
+        requireCategoryInHotel(category, hotel.getId());
+
         if (roomRepository.existsByRoomNumberAndHotelId(
                 request.roomNumber(),
                 request.hotelId()
@@ -147,6 +152,7 @@ public class RoomService {
                                 "Room with id: " + id + " not found"
                         )
                 );
+        requireAccess(room);
 
         HotelEntity hotel = hotelRepository.findById(request.hotelId())
                 .orElseThrow(() ->
@@ -165,6 +171,9 @@ public class RoomService {
                                                 + " not found"
                                 )
                         );
+
+        requireHotelAccess(hotel.getId());
+        requireCategoryInHotel(category, hotel.getId());
 
         if ((!room.getRoomNumber().equals(request.roomNumber())
                 || !room.getHotel().getId().equals(request.hotelId()))
@@ -196,6 +205,7 @@ public class RoomService {
                                 "Room with id: " + id + " not found"
                         )
                 );
+        requireAccess(room);
 
         roomRepository.delete(room);
     }
@@ -211,6 +221,7 @@ public class RoomService {
                                 "Room with id: " + id + " not found"
                         )
                 );
+        requireAccess(room);
 
         room.setStatus(request.status());
         setCleanlinessFromStatus(room, request.status());
@@ -224,6 +235,7 @@ public class RoomService {
     public RoomResponse updateCleanliness(Long id, RoomCleanlinessRequest request) {
         RoomEntity room = roomRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Room with id: " + id + " not found"));
+        requireAccess(room);
         room.setClean(request.clean());
         return roomMapper.toResponse(roomRepository.save(room));
     }
@@ -233,6 +245,22 @@ public class RoomService {
             room.setClean(false);
         } else if (status == RoomStatus.AVAILABLE) {
             room.setClean(true);
+        }
+    }
+
+    private void requireAccess(RoomEntity room) {
+        requireHotelAccess(room.getHotel().getId());
+    }
+
+    private void requireHotelAccess(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) {
+            throw new com.sirius.sirius.exception.ForbiddenException("No access to hotel");
+        }
+    }
+
+    private void requireCategoryInHotel(RoomCategoryEntity category, Long hotelId) {
+        if (!category.getHotel().getId().equals(hotelId)) {
+            throw new com.sirius.sirius.exception.ValidationException("Room category must belong to the selected hotel");
         }
     }
 

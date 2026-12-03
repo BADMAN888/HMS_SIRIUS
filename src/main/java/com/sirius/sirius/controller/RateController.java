@@ -28,6 +28,7 @@ public class RateController {
     private final RateService rateService;
     private final ReservationAccrualService reservationAccrualService;
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessCategory(#p0.categoryId())")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RateResponse create(
@@ -62,6 +63,7 @@ public class RateController {
         return reservationAccrualService.quote(id, checkIn, checkOut, adults, children);
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessRate(#p0) and @hotelAccess.canAccessCategory(#p1.categoryId())")
     @PutMapping("/{id}")
     public RateResponse update(
             @PathVariable @Positive Long id,
@@ -70,6 +72,7 @@ public class RateController {
         return rateService.update(id, request);
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessRate(#p0)")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(

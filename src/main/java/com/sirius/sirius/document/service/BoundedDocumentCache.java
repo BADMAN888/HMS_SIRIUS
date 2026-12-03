@@ -3,81 +3,81 @@ package com.sirius.sirius.document.service;
 import com.sirius.sirius.document.dto.GeneratedDocument;
 
 import java.time.Duration;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 
+/** A small, synchronized LRU cache for generated documents. */
 final class BoundedDocumentCache<K> {
-    private static final class Entry<V> {
-        final V value;
-        final long expiresAtNanos;
-        Entry(V value, long expiresAtNanos) { this.value = value; this.expiresAtNanos = expiresAtNanos; }
-    }
+    private record Entry(GeneratedDocument value, long expiresAtNanos) {}
 
-    private final ConcurrentHashMap<K, Entry<GeneratedDocument>> map = new ConcurrentHashMap<>();
-    private final ConcurrentLinkedQueue<K> order = new ConcurrentLinkedQueue<>();
-    private final AtomicInteger size = new AtomicInteger();
+    private final Map<K, Entry> entries = new LinkedHashMap<>(16, 0.75f, true);
     private final int maxSize;
     private final long ttlNanos;
 
     BoundedDocumentCache(int maxSize, Duration ttl) {
-        this.maxSize = Math.max(1, maxSize);
+        if (maxSize < 1) throw new IllegalArgumentException("maxSize must be positive");
+        Objects.requireNonNull(ttl, "ttl");
+        if (ttl.isZero() || ttl.isNegative()) throw new IllegalArgumentException("ttl must be positive");
+        this.maxSize = maxSize;
         this.ttlNanos = ttl.toNanos();
     }
 
     GeneratedDocument get(K key, Supplier<GeneratedDocument> factory) {
-        long now = System.nanoTime();
-        Entry<GeneratedDocument> existing = map.get(key);
-        if (existing != null && existing.expiresAtNanos > now) {
-            return existing.value;
-        }
-        if (existing != null) {
-            remove(key, existing);
-        }
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(factory, "factory");
+        GeneratedDocument hit = getIfPresent(key, System.nanoTime());
+        if (hit != null) return hit;
 
-        GeneratedDocument created = factory.get(); // may throw; do not cache failures
-        Entry<GeneratedDocument> entry = new Entry<>(created, System.nanoTime() + ttlNanos);
-        Entry<GeneratedDocument> prev = map.put(key, entry);
-        if (prev == null) {
-            size.incrementAndGet();
-            order.add(key);
-        } else {
-            // replaced expired entry; order already has key, cleanup lazily
-        }
-        evict(System.nanoTime());
-        return created;
-    }
-
-    private void evict(long now) {
-        // remove expired from head-ish by scanning limited number, and enforce max size
-        for (int i = 0; i < 32; i++) {
-            K k = order.peek();
-            if (k == null) break;
-            Entry<GeneratedDocument> e = map.get(k);
-            if (e == null) { order.poll(); continue; }
-            if (e.expiresAtNanos > now) break;
-            if (map.remove(k, e)) { size.decrementAndGet(); order.poll(); } else { order.poll(); }
-        }
-        while (size.get() > maxSize) {
-            K k = order.poll();
-            if (k == null) break;
-            Entry<GeneratedDocument> e = map.remove(k);
-            if (e != null) size.decrementAndGet();
+        // Generate outside the cache lock so unrelated document requests can proceed.
+        GeneratedDocument created = Objects.requireNonNull(factory.get(), "factory result");
+        synchronized (this) {
+            long now = System.nanoTime();
+            Entry current = entries.get(key);
+            if (current != null && current.expiresAtNanos() > now) return current.value();
+            entries.put(key, new Entry(created, now + ttlNanos));
+            evictExpired(now);
+            while (entries.size() > maxSize) {
+                Iterator<K> eldest = entries.keySet().iterator();
+                eldest.next();
+                eldest.remove();
+            }
+            return created;
         }
     }
 
-    private void remove(K key, Entry<GeneratedDocument> entry) {
-        if (map.remove(key, entry)) {
-            size.decrementAndGet();
+    private synchronized GeneratedDocument getIfPresent(K key, long now) {
+        Entry entry = entries.get(key);
+        if (entry == null) return null;
+        if (entry.expiresAtNanos() <= now) {
+            entries.remove(key);
+            return null;
         }
+        return entry.value();
     }
 
-    // for tests
-    int size() { return size.get(); }
-    boolean contains(K key) {
-        Entry<GeneratedDocument> e = map.get(key);
-        return e != null && e.expiresAtNanos > System.nanoTime();
+    private void evictExpired(long now) {
+        entries.values().removeIf(entry -> entry.expiresAtNanos() <= now);
     }
-    void clear() { map.clear(); order.clear(); size.set(0); }
+
+    synchronized int size() {
+        evictExpired(System.nanoTime());
+        return entries.size();
+    }
+
+    synchronized boolean contains(K key) {
+        Entry entry = entries.get(key);
+        if (entry == null) return false;
+        if (entry.expiresAtNanos() <= System.nanoTime()) {
+            entries.remove(key);
+            return false;
+        }
+        return true;
+    }
+
+    synchronized void clear() {
+        entries.clear();
+    }
 }

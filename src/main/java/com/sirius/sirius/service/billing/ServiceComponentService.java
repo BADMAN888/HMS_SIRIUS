@@ -3,6 +3,7 @@ package com.sirius.sirius.service.billing;
 import com.sirius.sirius.dto.ServiceComponentRequest;
 import com.sirius.sirius.dto.ServiceComponentResponse;
 import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.mappers.ServiceComponentMapper;
@@ -15,6 +16,7 @@ import com.sirius.sirius.store.enums.FacilityType;
 import com.sirius.sirius.store.repository.FacilityRepository;
 import com.sirius.sirius.store.repository.RateRepository;
 import com.sirius.sirius.store.repository.ServiceComponentRepository;
+import com.sirius.sirius.security.HotelAccessService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,12 +35,12 @@ public class ServiceComponentService {
     private final RateRepository rateRepository;
     private final FacilityRepository facilityRepository;
     private final ServiceComponentMapper mapper;
+    private final HotelAccessService hotelAccess;
 
     @Transactional(readOnly = true)
     public List<ServiceComponentResponse> getByRate(Long rateId) {
-        if (!rateRepository.existsById(rateId)) {
-            throw new NotFoundException("Тариф не знайдено: " + rateId);
-        }
+        RateEntity rate = getRate(rateId);
+        requireHotelAccess(rate.getCategory().getHotel().getId());
         return repository.findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(rateId)
                 .stream().map(mapper::toResponse).toList();
     }
@@ -60,6 +62,7 @@ public class ServiceComponentService {
     public ServiceComponentResponse update(Long id, ServiceComponentRequest request) {
         ServiceComponentEntity entity = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Складову послуги не знайдено: " + id));
+        requireComponentAccess(entity);
         validate(request, id);
         apply(request, entity);
         return mapper.toResponse(repository.save(entity));
@@ -68,6 +71,7 @@ public class ServiceComponentService {
     public void deactivate(Long id) {
         ServiceComponentEntity entity = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Складову послуги не знайдено: " + id));
+        requireComponentAccess(entity);
         entity.setActive(false);
     }
 
@@ -113,6 +117,7 @@ public class ServiceComponentService {
         if (hasRate) {
             RateEntity rate = rateRepository.findByIdForUpdate(request.rateId())
                     .orElseThrow(() -> new NotFoundException("Тариф не знайдено: " + request.rateId()));
+            requireHotelAccess(rate.getCategory().getHotel().getId());
             if (!rate.isActive()) {
                 throw new ValidationException("Не можна додати складові до неактивного тарифу");
             }
@@ -173,12 +178,26 @@ public class ServiceComponentService {
     }
 
     private RateEntity getRate(Long id) {
-        return rateRepository.findById(id)
+        RateEntity rate = rateRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Тариф не знайдено: " + id));
+        requireHotelAccess(rate.getCategory().getHotel().getId());
+        return rate;
     }
 
     private FacilityEntity getFacility(Long id) {
-        return facilityRepository.findById(id)
+        FacilityEntity facility = facilityRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Послугу не знайдено: " + id));
+        requireHotelAccess(facility.getHotel().getId());
+        return facility;
+    }
+
+    private void requireComponentAccess(ServiceComponentEntity entity) {
+        requireHotelAccess(entity.getFacility().getHotel().getId());
+        if (entity.getRate() != null) requireHotelAccess(entity.getRate().getCategory().getHotel().getId());
+        if (entity.getParentFacility() != null) requireHotelAccess(entity.getParentFacility().getHotel().getId());
+    }
+
+    private void requireHotelAccess(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) throw new ForbiddenException("No access to hotel");
     }
 }

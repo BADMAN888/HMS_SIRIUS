@@ -32,7 +32,9 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -97,9 +99,10 @@ public class FacilityPackageAccrualService {
                 : reservation == null ? 0 : reservation.getAdults() + reservation.getChildren();
         LocalDateTime accruedAt = LocalDateTime.now(clock);
         List<AccrualEntity> rows = new ArrayList<>();
+        Map<Long, List<ServiceComponentEntity>> childrenByFacility = new HashMap<>();
         for (ServiceComponentEntity root : roots) {
             expand(root, request, reservation, recipient, folio, guests, request.quantity(),
-                    new HashSet<>(), accruedAt, rows);
+                    new HashSet<>(), accruedAt, rows, childrenByFacility);
         }
         if (rows.isEmpty()) throw new ValidationException("Пакет не містить оплачуваних складових");
         List<AccrualEntity> saved = accrualRepository.saveAll(rows);
@@ -124,17 +127,20 @@ public class FacilityPackageAccrualService {
             BigDecimal parentQuantity,
             Set<Long> path,
             LocalDateTime accruedAt,
-            List<AccrualEntity> rows
+            List<AccrualEntity> rows,
+            Map<Long, List<ServiceComponentEntity>> childrenByFacility
     ) {
         Long facilityId = component.getFacility().getId();
         if (!path.add(facilityId)) throw new ConflictException("Виявлено цикл у пакеті послуг");
         BigDecimal quantity = componentQuantity(component, parentQuantity, guests);
-        List<ServiceComponentEntity> children = componentRepository
-                .findAllByParentFacilityIdAndActiveTrueOrderBySortOrderAscIdAsc(facilityId);
+        List<ServiceComponentEntity> children = childrenByFacility.computeIfAbsent(
+                facilityId,
+                componentRepository::findAllByParentFacilityIdAndActiveTrueOrderBySortOrderAscIdAsc
+        );
         if (!children.isEmpty()) {
             for (ServiceComponentEntity child : children) {
                 expand(child, request, reservation, recipient, folio, guests, quantity,
-                        new HashSet<>(path), accruedAt, rows);
+                        new HashSet<>(path), accruedAt, rows, childrenByFacility);
             }
             return;
         }

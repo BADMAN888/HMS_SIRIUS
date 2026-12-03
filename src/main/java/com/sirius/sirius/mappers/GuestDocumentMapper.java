@@ -7,6 +7,7 @@ import com.sirius.sirius.store.entity.reservation.GuestDocumentEntity;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
+import org.mapstruct.Named;
 
 @Mapper(componentModel = "spring")
 public interface GuestDocumentMapper {
@@ -30,6 +31,7 @@ public interface GuestDocumentMapper {
             @MappingTarget GuestDocumentEntity entity
     );
 
+    @Named("maskGuestDocumentValue")
     default String mask(String value) {
         if (value == null || value.isBlank()) return value;
         String trimmed = value.trim();

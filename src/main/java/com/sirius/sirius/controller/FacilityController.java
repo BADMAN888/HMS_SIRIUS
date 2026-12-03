@@ -24,6 +24,7 @@ public class FacilityController {
 
     private final FacilityService facilityService;
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessHotel(#p0.hotelId())")
     @PostMapping
     public ResponseEntity<FacilityResponse> create(
             @Valid @RequestBody FacilityRequest request
@@ -61,6 +62,7 @@ public class FacilityController {
         );
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessFacility(#p0) and @hotelAccess.canAccessHotel(#p1.hotelId())")
     @PutMapping("/{id}")
     public ResponseEntity<FacilityResponse> update(
             @PathVariable @Positive Long id,
@@ -71,6 +73,7 @@ public class FacilityController {
         );
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessFacility(#p0)")
     @PatchMapping("/{id}/deactivate")
     public ResponseEntity<Void> deactivate(
             @PathVariable @Positive Long id

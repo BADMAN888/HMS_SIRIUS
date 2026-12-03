@@ -35,7 +35,7 @@ public class GroupBookingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @PutMapping("/{id}")
     public ResponseEntity<GroupBookingResponse> update(
             @PathVariable @Positive Long id,
@@ -72,13 +72,13 @@ public class GroupBookingController {
         return ResponseEntity.ok(service.getAvailableRooms(hotelId, categoryId, checkIn, checkOut));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @GetMapping("/{id}")
     public ResponseEntity<GroupBookingResponse> get(@PathVariable @Positive Long id) {
         return ResponseEntity.ok(service.get(id));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @PostMapping("/{id}/reservations")
     public ResponseEntity<GroupBookingResponse> addReservations(
             @PathVariable @Positive Long id,
@@ -86,7 +86,7 @@ public class GroupBookingController {
         return ResponseEntity.ok(service.addReservations(id, request));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @PostMapping("/{id}/cancel")
     public ResponseEntity<GroupBookingResponse> cancel(
             @PathVariable @Positive Long id,
@@ -94,25 +94,25 @@ public class GroupBookingController {
         return ResponseEntity.ok(service.cancel(id, request != null ? request.reason() : null));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @PostMapping("/{id}/close")
     public ResponseEntity<GroupBookingResponse> close(@PathVariable @Positive Long id) {
         return ResponseEntity.ok(service.close(id));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @GetMapping("/{id}/folios")
     public ResponseEntity<List<FolioResponse>> getGroupFolios(@PathVariable @Positive Long id) {
         return ResponseEntity.ok(service.getGroupFolios(id));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @PostMapping("/{id}/folios")
     public ResponseEntity<FolioResponse> createGroupFolio(@PathVariable @Positive Long id) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createGroupFolio(id));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @PostMapping("/{id}/folios/consolidate")
     public ResponseEntity<FolioResponse> consolidateFolios(
             @PathVariable @Positive Long id,
@@ -120,13 +120,13 @@ public class GroupBookingController {
         return ResponseEntity.ok(service.consolidateFolios(id, request));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @GetMapping("/{id}/accruals")
     public ResponseEntity<List<GroupAccrualItemResponse>> getGroupAccruals(@PathVariable @Positive Long id) {
         return ResponseEntity.ok(service.getGroupAccruals(id));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @PostMapping("/{id}/accrual-transfers")
     public ResponseEntity<GroupBookingResponse> transferAccruals(
             @PathVariable @Positive Long id,
@@ -134,7 +134,7 @@ public class GroupBookingController {
         return ResponseEntity.ok(service.transferAccruals(id, request));
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @GetMapping("/{id}/confirmation")
     public ResponseEntity<byte[]> getConfirmation(
             @PathVariable @Positive Long id,
@@ -142,13 +142,13 @@ public class GroupBookingController {
         return documentResponse(documentService.generateGroupConfirmation(id, format), false);
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @GetMapping("/{id}/confirmation/preview")
     public ResponseEntity<byte[]> getConfirmationPreview(@PathVariable @Positive Long id) {
         return documentResponse(documentService.generateGroupConfirmationPreview(id), true);
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @GetMapping("/{id}/cancellation")
     public ResponseEntity<byte[]> getCancellation(
             @PathVariable @Positive Long id,
@@ -156,7 +156,7 @@ public class GroupBookingController {
         return documentResponse(documentService.generateGroupCancellation(id, format), false);
     }
 
-    @PreAuthorize("@hotelAccess.canAccessGroupBooking(#p0)")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessGroupBooking(#p0)")
     @GetMapping("/{id}/cancellation/preview")
     public ResponseEntity<byte[]> getCancellationPreview(@PathVariable @Positive Long id) {
         return documentResponse(documentService.generateGroupCancellationPreview(id), true);

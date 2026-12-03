@@ -11,6 +11,8 @@ import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.billing.AccrualEntity;
 import com.sirius.sirius.store.entity.billing.FolioEntity;
 import com.sirius.sirius.store.entity.billing.PaymentEntity;
+import com.sirius.sirius.store.entity.billing.CompanyEntity;
+import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.entity.reservation.GroupBookingEntity;
@@ -97,16 +99,16 @@ public class GroupBookingService {
         group.setAdults(request.adults());
         group.setChildren(request.children());
         if (request.managerId() != null) {
-            group.setManager(userRepository.findById(request.managerId()).orElse(null));
+            group.setManager(requireManager(request.managerId(), hotel.getId()));
         }
         if (request.sourceCompanyId() != null) {
-            group.setSourceCompany(companyRepository.findById(request.sourceCompanyId()).orElse(null));
+            group.setSourceCompany(requireCompany(request.sourceCompanyId(), hotel.getId()));
         }
         if (request.operatorCompanyId() != null) {
-            group.setOperatorCompany(companyRepository.findById(request.operatorCompanyId()).orElse(null));
+            group.setOperatorCompany(requireCompany(request.operatorCompanyId(), hotel.getId()));
         }
         if (request.rateId() != null) {
-            group.setRate(rateRepository.findById(request.rateId()).orElse(null));
+            group.setRate(requireRate(request.rateId(), hotel.getId()));
         }
         group = groupRepository.saveAndFlush(group);
         getOrCreateMasterFolio(group);
@@ -135,6 +137,8 @@ public class GroupBookingService {
                         : (request.taxStatus() != null ? request.taxStatus() : TaxStatus.RESIDENT);
                 Long sourceCompanyId = room.sourceCompanyId() != null ? room.sourceCompanyId() : request.sourceCompanyId();
                 Long operatorCompanyId = room.operatorCompanyId() != null ? room.operatorCompanyId() : request.operatorCompanyId();
+                if (sourceCompanyId != null) requireCompany(sourceCompanyId, request.hotelId());
+                if (operatorCompanyId != null) requireCompany(operatorCompanyId, request.hotelId());
                 String bookingSource = clean(room.bookingSource()) != null ? clean(room.bookingSource()) : clean(request.bookingSource());
 
                 ReservationRequest reservationRequest = new ReservationRequest(
@@ -174,22 +178,22 @@ public class GroupBookingService {
         group.setAdults(request.adults());
         group.setChildren(request.children());
         if (request.managerId() != null) {
-            group.setManager(userRepository.findById(request.managerId()).orElse(null));
+            group.setManager(requireManager(request.managerId(), group.getHotel().getId()));
         } else {
             group.setManager(null);
         }
         if (request.sourceCompanyId() != null) {
-            group.setSourceCompany(companyRepository.findById(request.sourceCompanyId()).orElse(null));
+            group.setSourceCompany(requireCompany(request.sourceCompanyId(), group.getHotel().getId()));
         } else {
             group.setSourceCompany(null);
         }
         if (request.operatorCompanyId() != null) {
-            group.setOperatorCompany(companyRepository.findById(request.operatorCompanyId()).orElse(null));
+            group.setOperatorCompany(requireCompany(request.operatorCompanyId(), group.getHotel().getId()));
         } else {
             group.setOperatorCompany(null);
         }
         if (request.rateId() != null) {
-            group.setRate(rateRepository.findById(request.rateId()).orElse(null));
+            group.setRate(requireRate(request.rateId(), group.getHotel().getId()));
         } else {
             group.setRate(null);
         }
@@ -295,6 +299,8 @@ public class GroupBookingService {
             Long operatorCompanyId = room.operatorCompanyId() != null
                     ? room.operatorCompanyId()
                     : (group.getOperatorCompany() != null ? group.getOperatorCompany().getId() : null);
+            if (sourceCompanyId != null) requireCompany(sourceCompanyId, group.getHotel().getId());
+            if (operatorCompanyId != null) requireCompany(operatorCompanyId, group.getHotel().getId());
 
             ReservationRequest reservationRequest = new ReservationRequest(
                     room.roomId(), room.rateId(), room.paymentCategoryId(), room.primaryGuestId(), room.roomLocked(),
@@ -798,6 +804,37 @@ public class GroupBookingService {
     private static BigDecimal sum(List<GroupBookingReservationResponse> reservations,
             java.util.function.Function<GroupBookingReservationResponse, BigDecimal> value) {
         return reservations.stream().map(value).reduce(ZERO, BigDecimal::add);
+    }
+
+    private UserEntity requireManager(Long userId, Long hotelId) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("Менеджера групи не знайдено"));
+        if (user.getRole() != Role.ADMIN
+                && (user.getHotel() == null || !hotelId.equals(user.getHotel().getId()))) {
+            throw new ForbiddenException("Менеджер групи має належати вибраному готелю");
+        }
+        return user;
+    }
+
+    private CompanyEntity requireCompany(Long companyId, Long hotelId) {
+        CompanyEntity company = companyRepository.findById(companyId)
+                .orElseThrow(() -> new NotFoundException("Компанію групи не знайдено"));
+        boolean belongsToHotel = company.getLegalEntity() != null
+                && company.getLegalEntity().getHotels() != null
+                && company.getLegalEntity().getHotels().stream()
+                        .anyMatch(hotel -> hotel != null && hotelId.equals(hotel.getId()));
+        if (!belongsToHotel) throw new ForbiddenException("Компанія має належати вибраному готелю");
+        return company;
+    }
+
+    private RateEntity requireRate(Long rateId, Long hotelId) {
+        RateEntity rate = rateRepository.findById(rateId)
+                .orElseThrow(() -> new NotFoundException("Тариф групи не знайдено"));
+        if (rate.getCategory() == null || rate.getCategory().getHotel() == null
+                || !hotelId.equals(rate.getCategory().getHotel().getId())) {
+            throw new ForbiddenException("Тариф має належати вибраному готелю");
+        }
+        return rate;
     }
 
     private static String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }

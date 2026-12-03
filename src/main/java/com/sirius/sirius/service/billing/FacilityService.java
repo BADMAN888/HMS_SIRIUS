@@ -33,6 +33,7 @@ public class FacilityService {
         validateFacility(request);
 
         HotelEntity hotel = getHotel(request.hotelId());
+        requireHotelAccess(hotel.getId());
 
         FacilityEntity facility = facilityMapper.toEntity(request);
         facility.setHotel(hotel);
@@ -143,10 +144,16 @@ public class FacilityService {
     }
 
     private FacilityEntity getFacility(Long id) {
-        return facilityRepository.findById(id)
+        FacilityEntity facility = facilityRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(
                         "Послугу з ID " + id + " не знайдено"
                 ));
+        requireHotelAccess(facility.getHotel().getId());
+        return facility;
+    }
+
+    private void requireHotelAccess(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) throw new ForbiddenException("No access to hotel");
     }
 
     private HotelEntity getHotel(Long id) {

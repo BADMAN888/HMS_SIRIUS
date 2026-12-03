@@ -30,6 +30,7 @@ public class RateService {
     public RateResponse create(RateRequest request) {
         RoomCategoryEntity category =
                 findCategoryById(request.categoryId());
+        requireHotelAccess(category.getHotel().getId());
 
         if (rateRepository.existsByCategory_IdAndName(category.getId(), request.name())) {
             throw new ConflictException("Rate with name: " + request.name() + " already exists in this category");
@@ -63,6 +64,7 @@ public class RateService {
 
         RoomCategoryEntity category =
                 findCategoryById(request.categoryId());
+        requireHotelAccess(category.getHotel().getId());
 
         if (rateRepository.existsByCategory_IdAndNameAndIdNot(category.getId(), request.name(), id)) {
             throw new ConflictException("Rate with name: " + request.name() + " already exists in this category");
@@ -95,12 +97,14 @@ public class RateService {
     }
 
     private RateEntity findById(Long id) {
-        return rateRepository.findById(id)
+        RateEntity rate = rateRepository.findById(id)
                 .orElseThrow(() ->
                         new NotFoundException(
                                 "Rate with id: " + id + " not found"
                         )
                 );
+        requireHotelAccess(rate.getCategory().getHotel().getId());
+        return rate;
     }
 
     private RoomCategoryEntity findCategoryById(Long id) {
@@ -110,5 +114,11 @@ public class RateService {
                                 "Room category with id: " + id + " not found"
                         )
                 );
+    }
+
+    private void requireHotelAccess(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) {
+            throw new com.sirius.sirius.exception.ForbiddenException("No access to hotel");
+        }
     }
 }

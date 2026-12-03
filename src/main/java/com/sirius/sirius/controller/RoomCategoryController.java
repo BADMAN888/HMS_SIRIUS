@@ -52,6 +52,7 @@ public class RoomCategoryController {
         );
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessHotel(#p0.hotelId())")
     @PostMapping
     public ResponseEntity<RoomCategoryResponse> create(
             @Valid @RequestBody RoomCategoryRequest request
@@ -61,6 +62,7 @@ public class RoomCategoryController {
                 .body(roomCategoryService.create(request));
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessCategory(#p0) and @hotelAccess.canAccessHotel(#p1.hotelId())")
     @PutMapping("/{id}")
     public ResponseEntity<RoomCategoryResponse> update(
             @PathVariable @Positive Long id,
@@ -71,6 +73,7 @@ public class RoomCategoryController {
         );
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessCategory(#p0)")
     @DeleteMapping("/{id}")
     public ResponseEntity<String> delete(
             @PathVariable @Positive Long id

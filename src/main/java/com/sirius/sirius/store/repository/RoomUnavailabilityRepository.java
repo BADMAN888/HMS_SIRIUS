@@ -38,6 +38,8 @@ public interface RoomUnavailabilityRepository
 
     List<RoomUnavailabilityEntity> findAllByCompletedAtIsNull();
 
+    boolean existsByIdAndRoom_Hotel_Id(Long id, Long hotelId);
+
     boolean existsByRoom_IdAndStartAtLessThanAndEndAtGreaterThan(
             Long roomId,
             LocalDateTime checkOut,

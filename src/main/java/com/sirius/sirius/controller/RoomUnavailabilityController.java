@@ -25,6 +25,7 @@ public class RoomUnavailabilityController {
 
     private final RoomUnavailabilityService roomUnavailabilityService;
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessRoom(#p0.roomId())")
     @PostMapping
     public ResponseEntity<RoomUnavailabilityResponse> create(
             @Valid @RequestBody RoomUnavailabilityRequest request
@@ -34,7 +35,7 @@ public class RoomUnavailabilityController {
         );
     }
 
-    @PreAuthorize("@hotelAccess.canAccessHotel(#p0.hotelId())")
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessHotel(#p0.hotelId())")
     @PostMapping("/batch")
     public ResponseEntity<List<RoomUnavailabilityResponse>> createBatch(
             @Valid @RequestBody RoomUnavailabilityBatchRequest request
@@ -52,6 +53,7 @@ public class RoomUnavailabilityController {
         return ResponseEntity.ok(roomUnavailabilityService.getByHotelAndPeriod(hotelId, startAt, endAt));
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessRoom(#p0)")
     @GetMapping("/room/{roomId}")
     public ResponseEntity<List<RoomUnavailabilityResponse>> getByRoomId(
             @PathVariable @Positive Long roomId
@@ -61,6 +63,7 @@ public class RoomUnavailabilityController {
         );
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessRoomUnavailability(#p0)")
     @PatchMapping("/{repairId}/finish")
     public ResponseEntity<RoomUnavailabilityResponse> finishEarly(
             @PathVariable @Positive Long repairId

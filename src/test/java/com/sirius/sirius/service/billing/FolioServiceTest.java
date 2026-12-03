@@ -59,6 +59,8 @@ class FolioServiceTest {
         when(folioRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(folio));
         when(folioRepository.findById(100L)).thenReturn(Optional.of(folio));
         when(folioRepository.save(any(FolioEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        HotelAccessService hotelAccess = mock(HotelAccessService.class);
+        when(hotelAccess.canAccessFolio(100L)).thenReturn(true);
 
         service = new FolioService(
                 folioRepository,
@@ -70,7 +72,7 @@ class FolioServiceTest {
                 mock(FolioMapper.class),
                 mock(LegalEntityRepository.class),
                 mock(com.sirius.sirius.store.repository.PaymentRepository.class),
-                mock(HotelAccessService.class),
+                hotelAccess,
                 Clock.systemUTC(),
                 new com.sirius.sirius.security.CurrentUser()
         );

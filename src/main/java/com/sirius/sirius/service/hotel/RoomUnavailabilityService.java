@@ -4,6 +4,7 @@ import com.sirius.sirius.dto.RoomUnavailabilityRequest;
 import com.sirius.sirius.dto.RoomUnavailabilityResponse;
 import com.sirius.sirius.dto.RoomUnavailabilityBatchRequest;
 import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
@@ -13,6 +14,7 @@ import com.sirius.sirius.store.enums.ReservationStatus;
 import com.sirius.sirius.store.repository.RoomRepository;
 import com.sirius.sirius.store.repository.ReservationRepository;
 import com.sirius.sirius.store.repository.RoomUnavailabilityRepository;
+import com.sirius.sirius.security.HotelAccessService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,7 @@ public class RoomUnavailabilityService {
     private final RoomUnavailabilityRepository unavailabilityRepository;
     private final ReservationRepository reservationRepository;
     private final Clock clock;
+    private final HotelAccessService hotelAccess;
 
     @Transactional
     public RoomUnavailabilityResponse create(
@@ -47,6 +50,7 @@ public class RoomUnavailabilityService {
 
     @Transactional
     public List<RoomUnavailabilityResponse> createBatch(RoomUnavailabilityBatchRequest request) {
+        requireHotelAccess(request.hotelId());
         validatePeriod(request.startAt(), request.endAt());
         Set<Long> uniqueIds = new HashSet<>(request.roomIds());
         if (uniqueIds.size() != request.roomIds().size()) {
@@ -89,8 +93,10 @@ public class RoomUnavailabilityService {
     }
 
     private RoomEntity getRoom(Long roomId) {
-        return roomRepository.findById(roomId).orElseThrow(() ->
+        RoomEntity room = roomRepository.findById(roomId).orElseThrow(() ->
                 new NotFoundException("Room with id: " + roomId + " not found"));
+        requireHotelAccess(room.getHotel().getId());
+        return room;
     }
 
     private void validatePeriod(LocalDateTime startAt, LocalDateTime endAt) {
@@ -127,11 +133,7 @@ public class RoomUnavailabilityService {
     }
 
     public List<RoomUnavailabilityResponse> getByRoomId(Long roomId) {
-        if (!roomRepository.existsById(roomId)) {
-            throw new NotFoundException(
-                    "Room with id: " + roomId + " not found"
-            );
-        }
+        getRoom(roomId);
 
         return unavailabilityRepository
                 .findAllByRoomIdOrderByStartAtDesc(roomId)
@@ -149,6 +151,7 @@ public class RoomUnavailabilityService {
                                         "Repair with id: " + repairId + " not found"
                                 )
                         );
+        requireHotelAccess(repair.getRoom().getHotel().getId());
 
         if (repair.getCompletedAt() != null) {
             throw new ConflictException(
@@ -204,5 +207,11 @@ public class RoomUnavailabilityService {
                 repair.getCreatedAt(),
                 repair.getCompletedAt()
         );
+    }
+
+    private void requireHotelAccess(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) {
+            throw new ForbiddenException("No access to hotel");
+        }
     }
 }

@@ -6,6 +6,7 @@ import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.mappers.RateMapper;
 import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
+import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.repository.RateRepository;
 import com.sirius.sirius.store.repository.RoomCategoryRepository;
 import org.junit.jupiter.api.Test;
@@ -25,9 +26,12 @@ class RateServiceHotelUniquenessTest {
         RoomCategoryRepository categories = mock(RoomCategoryRepository.class);
         RateMapper mapper = mock(RateMapper.class);
         PriceService prices = mock(PriceService.class);
-        RateService service = new RateService(rates, categories, mapper, prices, mock(com.sirius.sirius.security.HotelAccessService.class));
+        com.sirius.sirius.security.HotelAccessService hotelAccess = mock(com.sirius.sirius.security.HotelAccessService.class);
+        RateService service = new RateService(rates, categories, mapper, prices, hotelAccess);
         RoomCategoryEntity categoryA = category(100L);
         RoomCategoryEntity categoryB = category(200L);
+        when(hotelAccess.canAccessHotel(1L)).thenReturn(true);
+        when(hotelAccess.isAdmin()).thenReturn(true);
         when(categories.findById(100L)).thenReturn(Optional.of(categoryA));
         when(categories.findById(200L)).thenReturn(Optional.of(categoryB));
         when(rates.existsByCategory_IdAndName(100L, "BAR")).thenReturn(true);
@@ -50,6 +54,9 @@ class RateServiceHotelUniquenessTest {
     private RoomCategoryEntity category(Long id) {
         RoomCategoryEntity category = new RoomCategoryEntity();
         category.setId(id);
+        HotelEntity hotel = new HotelEntity();
+        hotel.setId(1L);
+        category.setHotel(hotel);
         return category;
     }
 

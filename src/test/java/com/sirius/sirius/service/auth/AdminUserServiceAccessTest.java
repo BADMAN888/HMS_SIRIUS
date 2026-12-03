@@ -81,6 +81,8 @@ class AdminUserServiceAccessTest {
                 mock(com.sirius.sirius.store.repository.CashRegisterRepository.class),
                 mock(com.sirius.sirius.store.repository.ProfileRepository.class),
                 mock(com.sirius.sirius.store.repository.GuestDocumentRepository.class),
+                mock(com.sirius.sirius.store.repository.GroupBookingRepository.class),
+                mock(com.sirius.sirius.store.repository.RoomUnavailabilityRepository.class),
                 new com.sirius.sirius.security.CurrentUser()));
 
         service.resetPassword(3L, "new-password-long");
@@ -104,6 +106,8 @@ class AdminUserServiceAccessTest {
                 mock(com.sirius.sirius.store.repository.CashRegisterRepository.class),
                 mock(com.sirius.sirius.store.repository.ProfileRepository.class),
                 mock(com.sirius.sirius.store.repository.GuestDocumentRepository.class),
+                mock(com.sirius.sirius.store.repository.GroupBookingRepository.class),
+                mock(com.sirius.sirius.store.repository.RoomUnavailabilityRepository.class),
                 new com.sirius.sirius.security.CurrentUser()));
     }
 

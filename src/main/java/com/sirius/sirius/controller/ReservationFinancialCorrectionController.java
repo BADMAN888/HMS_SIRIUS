@@ -20,6 +20,7 @@ public class ReservationFinancialCorrectionController {
 
     private final ReservationFinancialCorrectionService correctionService;
 
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessAccrual(#p0.accrualId())")
     @PostMapping
     public ResponseEntity<ReservationFinancialCorrectionResponse> correct(
             @Valid @RequestBody ReservationFinancialCorrectionRequest request

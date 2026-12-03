@@ -34,6 +34,7 @@ public class RoomCategoryService {
                                 "Room category with id: " + id + " not found"
                         )
                 );
+        requireHotelAccess(category.getHotel().getId());
 
         return roomCategoryMapper.toResponse(category);
     }
@@ -72,6 +73,7 @@ public class RoomCategoryService {
                                 "Hotel with id: " + request.hotelId() + " not found"
                         )
                 );
+        requireHotelAccess(hotel.getId());
 
         if (roomCategoryRepository.existsByNameAndHotelId(
                 request.name(),
@@ -103,6 +105,7 @@ public class RoomCategoryService {
                                 "Room category with id: " + id + " not found"
                         )
                 );
+        requireHotelAccess(category.getHotel().getId());
 
         HotelEntity hotel = hotelRepository.findById(request.hotelId())
                 .orElseThrow(() ->
@@ -110,6 +113,7 @@ public class RoomCategoryService {
                                 "Hotel with id: " + request.hotelId() + " not found"
                         )
                 );
+        requireHotelAccess(hotel.getId());
 
         if ((!category.getName().equals(request.name())
                 || !category.getHotel().getId().equals(request.hotelId()))
@@ -142,7 +146,14 @@ public class RoomCategoryService {
                                 "Room category with id: " + id + " not found"
                         )
                 );
+        requireHotelAccess(category.getHotel().getId());
 
         roomCategoryRepository.delete(category);
+    }
+
+    private void requireHotelAccess(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) {
+            throw new ForbiddenException("No access to hotel");
+        }
     }
 }

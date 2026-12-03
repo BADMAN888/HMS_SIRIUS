@@ -25,6 +25,8 @@ public class HotelAccessService {
     private final CashRegisterRepository cashRegisters;
     private final ProfileRepository profiles;
     private final GuestDocumentRepository guestDocuments;
+    private final GroupBookingRepository groupBookings;
+    private final RoomUnavailabilityRepository roomUnavailabilities;
     private final CurrentUser currentUser;
 
     public HotelAccessService(
@@ -40,6 +42,8 @@ public class HotelAccessService {
             CashRegisterRepository cashRegisters,
             ProfileRepository profiles,
             GuestDocumentRepository guestDocuments,
+            GroupBookingRepository groupBookings,
+            RoomUnavailabilityRepository roomUnavailabilities,
             CurrentUser currentUser
     ) {
         this.reservations = reservations;
@@ -54,6 +58,8 @@ public class HotelAccessService {
         this.cashRegisters = cashRegisters;
         this.profiles = profiles;
         this.guestDocuments = guestDocuments;
+        this.groupBookings = groupBookings;
+        this.roomUnavailabilities = roomUnavailabilities;
         this.currentUser = currentUser;
     }
 
@@ -232,6 +238,18 @@ public class HotelAccessService {
         if (isAdmin()) return true;
         Long hotelId = currentHotelId();
         return hotelId != null && guestDocuments.existsByIdAndProfile_Hotel_Id(id, hotelId);
+    }
+
+    public boolean canAccessGroupBooking(Long id) {
+        if (isAdmin()) return true;
+        Long hotelId = currentHotelId();
+        return hotelId != null && groupBookings.existsByIdAndHotel_Id(id, hotelId);
+    }
+
+    public boolean canAccessRoomUnavailability(Long id) {
+        if (isAdmin()) return true;
+        Long hotelId = currentHotelId();
+        return hotelId != null && roomUnavailabilities.existsByIdAndRoom_Hotel_Id(id, hotelId);
     }
 
     public Long currentHotelId() {

@@ -23,7 +23,6 @@ import com.sirius.sirius.store.repository.RoomRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,6 +31,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -53,14 +55,14 @@ import static org.mockito.Mockito.when;
         "spring.jpa.hibernate.ddl-auto=validate",
         "security.jwt.secret=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 })
+@Testcontainers(disabledWithoutDocker = true)
 class MigrationApplicationContextTest {
 
-    private static final String databaseUrl = System.getenv().getOrDefault(
-            "MIGRATION_TEST_DATABASE_URL", "jdbc:postgresql://localhost:5433/sirius_test");
-    private static final String databaseUsername = System.getenv().getOrDefault(
-            "MIGRATION_TEST_DATABASE_USERNAME", "HMS_sirius");
-    private static final String databasePassword = System.getenv().getOrDefault(
-            "MIGRATION_TEST_DATABASE_PASSWORD", "HMS_sirius_test");
+    @Container
+    private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withDatabaseName("sirius_migrations")
+            .withUsername("sirius")
+            .withPassword("sirius");
     private static final String schema = "migration_test_" + UUID.randomUUID().toString().replace("-", "");
     private static boolean schemaCreated;
 
@@ -68,24 +70,21 @@ class MigrationApplicationContextTest {
     static void createEmptySchema() throws SQLException {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         try {
-            try (var connection = DriverManager.getConnection(databaseUrl, databaseUsername, databasePassword);
+            try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
                  var statement = connection.createStatement()) {
                 statement.execute("create schema " + schema);
                 schemaCreated = true;
             }
         } catch (SQLException exception) {
-            if (exception.getSQLState() != null && exception.getSQLState().startsWith("08")) {
-                Assumptions.abort("PostgreSQL for migration integration tests is not reachable at " + databaseUrl);
-            }
             throw exception;
         }
     }
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> databaseUrl + "?currentSchema=" + schema);
-        registry.add("spring.datasource.username", () -> databaseUsername);
-        registry.add("spring.datasource.password", () -> databasePassword);
+        registry.add("spring.datasource.url", () -> postgres.getJdbcUrl() + "?currentSchema=" + schema);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.flyway.schemas", () -> schema);
         registry.add("spring.flyway.default-schema", () -> schema);
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> schema);
@@ -129,11 +128,11 @@ class MigrationApplicationContextTest {
         assertThat(flyway.info().all())
                 .filteredOn(info -> info.getVersion() != null)
                 .extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from " + schema + ".flyway_schema_history where success = true", Integer.class))
-                .isEqualTo(12);
+                .isEqualTo(15);
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from pg_constraint c "
                         + "join pg_class t on t.oid = c.conrelid "
@@ -310,7 +309,7 @@ class MigrationApplicationContextTest {
     @AfterAll
     static void dropTemporarySchema() throws Exception {
         if (!schemaCreated) return;
-        try (var connection = DriverManager.getConnection(databaseUrl, databaseUsername, databasePassword);
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var statement = connection.createStatement()) {
             statement.execute("drop schema if exists " + schema + " cascade");
         }

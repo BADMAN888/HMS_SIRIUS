@@ -41,6 +41,31 @@ class BoundedDocumentCacheTest {
     }
 
     @Test
+    void expiresEntriesAfterTtl() throws Exception {
+        BoundedDocumentCache<String> cache = new BoundedDocumentCache<>(2, Duration.ofMillis(20));
+        cache.get("a", () -> doc(1));
+        Thread.sleep(40);
+        assertThat(cache.contains("a")).isFalse();
+        assertThat(cache.size()).isZero();
+    }
+
+    @Test
+    void concurrentDistinctInsertionsNeverExceedLimit() throws Exception {
+        int limit = 4;
+        BoundedDocumentCache<Integer> cache = new BoundedDocumentCache<>(limit, Duration.ofMinutes(5));
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            var futures = pool.invokeAll(java.util.stream.IntStream.range(0, 80)
+                    .<Callable<GeneratedDocument>>mapToObj(key -> () -> cache.get(key, () -> doc(key)))
+                    .toList());
+            for (var future : futures) assertThat(future.get(5, TimeUnit.SECONDS)).isNotNull();
+            assertThat(cache.size()).isLessThanOrEqualTo(limit);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void doesNotCacheFailures() {
         BoundedDocumentCache<String> cache = new BoundedDocumentCache<>(2, Duration.ofMinutes(5));
         AtomicInteger calls = new AtomicInteger();

@@ -56,6 +56,8 @@ class GuestDocumentServiceTenantAccessTest {
         when(profiles.findById(10L)).thenReturn(java.util.Optional.of(hotelAProfile));
         when(profiles.findById(20L)).thenReturn(java.util.Optional.of(hotelBProfile));
         when(hotelAccess.isAdmin()).thenReturn(true);
+        when(hotelAccess.canAccessProfile(10L)).thenReturn(true);
+        when(hotelAccess.canAccessProfile(20L)).thenReturn(true);
         when(documents.existsByHotel_IdAndDocumentTypeAndDocumentNumberHash(anyLong(), any(), anyString()))
                 .thenAnswer(call -> call.getArgument(0, Long.class) == 1L);
         GuestDocumentEntity entity = new GuestDocumentEntity();
