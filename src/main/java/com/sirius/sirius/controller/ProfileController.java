@@ -26,7 +26,7 @@ import java.util.List;
 @RequestMapping("/api/profiles")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST')")
 public class ProfileController {
 
     private final ProfileService profileService;

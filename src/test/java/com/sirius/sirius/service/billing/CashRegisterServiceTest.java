@@ -50,7 +50,7 @@ class CashRegisterServiceTest {
         HotelEntity hotel = new HotelEntity(); hotel.setId(5L); hotel.setHotelName("Готель"); register.setHotel(hotel);
         LegalEntityEntity legal = new LegalEntityEntity(); legal.setId(20L); legal.setFullName("Компанія А"); legal.setShortName("А"); legal.setEdrpou("12345678");
         register.setLegalEntity(legal);
-        UserEntity cashier = new UserEntity(); cashier.setId(30L); cashier.setEmail("cashier@example.test"); cashier.setRole(Role.USER);
+        UserEntity cashier = new UserEntity(); cashier.setId(30L); cashier.setEmail("cashier@example.test"); cashier.setRole(Role.RECEPTIONIST);
         shift = new CashRegisterShiftEntity(); shift.setId(40L); shift.setCashRegister(register); shift.setOpeningBalance(new BigDecimal("100.00")); shift.setOpenedBy(cashier); shift.setStatus(CashShiftStatus.OPEN);
         when(shifts.findByIdForUpdate(40L)).thenReturn(Optional.of(shift));
         when(shifts.findByIdWithCashRegister(40L)).thenReturn(Optional.of(shift));
@@ -59,12 +59,16 @@ class CashRegisterServiceTest {
         reports = mock(CashRegisterReportRepository.class);
         when(reports.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(shifts.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        com.sirius.sirius.security.HotelAccessService hotelAccess = mock(com.sirius.sirius.security.HotelAccessService.class);
+        when(hotelAccess.canAccessCashRegister(any())).thenReturn(true);
+        when(hotelAccess.canAccessHotel(any())).thenReturn(true);
+        when(hotelAccess.canSearchCashOperations(any(), any())).thenReturn(true);
         service = new CashRegisterService(registers, shifts, operations,
                 reports, mock(HotelRepository.class),
                 mock(LegalEntityRepository.class), Clock.systemUTC(),
                 new CashRegisterMapper(), new CashOperationMapper(),
                 new CashReportSnapshotBuilder(new ObjectMapper()),
-                new com.sirius.sirius.security.CurrentUser());
+                new com.sirius.sirius.security.CurrentUser(), hotelAccess);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(cashier, "", List.of()));
     }
 

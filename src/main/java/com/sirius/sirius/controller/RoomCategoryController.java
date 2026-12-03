@@ -19,7 +19,7 @@ import java.util.List;
 @RequestMapping("/api/room-category")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN')")
 public class RoomCategoryController {
 
     private final RoomCategoryService roomCategoryService;

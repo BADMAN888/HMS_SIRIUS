@@ -54,6 +54,9 @@ public class RoomService {
     }
 
     public List<RoomResponse> getAllByHotelId(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) {
+            throw new com.sirius.sirius.exception.ForbiddenException("No access to hotel");
+        }
         if (!hotelRepository.existsById(hotelId)) {
             throw new NotFoundException(
                     "Hotel with id: " + hotelId + " not found"

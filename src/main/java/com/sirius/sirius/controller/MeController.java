@@ -1,5 +1,6 @@
 package com.sirius.sirius.controller;
 
+import com.sirius.sirius.dto.MeResponse;
 import com.sirius.sirius.dto.OwnPasswordChangeRequest;
 import com.sirius.sirius.service.auth.UserCredentialService;
 import com.sirius.sirius.store.entity.UserEntity;
@@ -8,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,6 +21,19 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("isAuthenticated()")
 public class MeController {
     private final UserCredentialService userCredentialService;
+
+    @GetMapping
+    public MeResponse me(@AuthenticationPrincipal UserEntity user) {
+        return new MeResponse(
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getRole(),
+                user.getHotel() == null ? null : user.getHotel().getId(),
+                user.isEnabled(),
+                user.getLastLoginAt()
+        );
+    }
 
     @PostMapping("/password")
     public ResponseEntity<Void> changePassword(

@@ -1,0 +1,212 @@
+package com.sirius.sirius.integration;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@Tag("integration")
+class TenantIsolationIntegrationTest extends IntegrationTestBase {
+
+    @Test
+    void hotelUserCannotReadUpdateDeleteOtherHotelResources() throws Exception {
+        HotelFixture a = hotelFixture("A");
+        HotelFixture b = hotelFixture("B");
+        String email = "tenant-a-" + UUID.randomUUID() + "@sirius.test";
+        String pass = "Password12345!";
+        hotelUser(a.hotelId(), email, pass);
+        String token = login(email, pass).token();
+
+        long reservationB = reservation(b, "RESERVED");
+        long folioB = folio(b.hotelId(), b.profileId(), b.legalEntityId(), BigDecimal.TEN);
+        jdbc.update("update folios set reservation_id=? where id=?", reservationB, folioB);
+        long paymentB = id("insert into payments (amount, folio_id, paid_at, method, idempotency_key) values (1,?,now(),'CASH',?) returning id", folioB, "p-"+UUID.randomUUID());
+        long accountB = balanceAccount(b.profileId(), b.hotelId(), BigDecimal.ZERO);
+
+        assertForbiddenOrHidden(get("/api/reservations/" + reservationB), token);
+        assertForbiddenOrHidden(get("/api/folios/" + folioB), token);
+        assertForbiddenOrHidden(get("/api/payments/" + paymentB), token);
+        assertForbiddenOrHidden(get("/api/profiles/" + b.profileId()), token);
+        assertForbiddenOrHidden(get("/api/balance-accounts/" + accountB + "/transactions"), token);
+        assertForbiddenOrHidden(get("/api/cash-registers/" + b.registerId()), token);
+        assertForbiddenOrHidden(get("/api/rooms/" + b.roomId()), token);
+        assertForbiddenOrHidden(get("/api/room-categories/" + b.categoryId()), token);
+        assertForbiddenOrHidden(get("/api/rates/" + b.rateId()), token);
+
+        var updRes = mvc.perform(put("/api/reservations/" + reservationB).header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(reservationBody(a))).andReturn().getResponse();
+        System.out.println("UPDRES=" + updRes.getStatus() + " BODY=" + updRes.getContentAsString());
+        assertThat(updRes.getStatus()).isIn(403,404);
+
+        int updFolio = mvc.perform(patch("/api/folios/" + folioB + "/parties").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content("{\"reservationId\":"+reservationB+",\"recipientId\":"+b.profileId()+"}"))
+                .andReturn().getResponse().getStatus();
+        assertThat(updFolio).isIn(403,404);
+
+        int delRoom = mvc.perform(delete("/api/rooms/" + b.roomId()).header("Authorization", auth(token)))
+                .andReturn().getResponse().getStatus();
+        assertThat(delRoom).isIn(403,404);
+    }
+
+    @Test
+    void hotelIdSubstitutionAndRelatedResourceMisuseAreRejected() throws Exception {
+        HotelFixture a = hotelFixture("A2");
+        HotelFixture b = hotelFixture("B2");
+        String token = loginUser(a, "sub-"+UUID.randomUUID()+"@sirius.test");
+        long reservationA = reservation(a, "RESERVED");
+
+        var createFolio = mvc.perform(post("/api/folios").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON)
+                .content("{\"hotelId\":"+b.hotelId()+",\"reservationId\":"+reservationA+",\"recipientId\":"+a.profileId()+",\"payerId\":"+a.profileId()+"}"))
+                .andReturn().getResponse();
+        System.out.println("CREATEFOLIO=" + createFolio.getStatus() + " BODY=" + createFolio.getContentAsString());
+        assertThat(createFolio.getStatus()).isIn(403,404,409);
+
+        int createReservation = mvc.perform(post("/api/reservations").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(reservationBodyForHotel(a, b.roomId(), b.rateId(), b.categoryId(), b.profileId())))
+                .andReturn().getResponse().getStatus();
+        assertThat(createReservation).isIn(403,404,409);
+    }
+
+    @Test
+    void searchWithoutHotelIdAndAdminAccess() throws Exception {
+        HotelFixture a = hotelFixture("A3");
+        HotelFixture b = hotelFixture("B3");
+        reservation(a, "RESERVED");
+        reservation(b, "RESERVED");
+        String tokenA = loginUser(a, "search-"+UUID.randomUUID()+"@sirius.test");
+
+        MvcResult userRes = mvc.perform(get("/api/reservations").header("Authorization", auth(tokenA))).andExpect(status().isOk()).andReturn();
+        String body = userRes.getResponse().getContentAsString();
+        assertThat(body).contains("\"hotelId\":" + a.hotelId());
+        assertThat(body).doesNotContain("\"hotelId\":" + b.hotelId());
+
+        MvcResult adminRes = mvc.perform(get("/api/reservations").header("Authorization", auth(adminToken))).andExpect(status().isOk()).andReturn();
+        String adminBody = adminRes.getResponse().getContentAsString();
+        assertThat(adminBody).contains("\"hotelId\":" + a.hotelId());
+        assertThat(adminBody).contains("\"hotelId\":" + b.hotelId());
+    }
+
+    @Test
+    void userWithoutAssignedHotelIsRejected() throws Exception {
+        String email = "nohotel-"+UUID.randomUUID()+"@sirius.test";
+        String pass = "Password12345!";
+        jdbc.update("insert into users (hotel_id, full_name, email, password, role, enabled, failed_login_attempts) values (null, 'No Hotel', ?, ?, 'RECEPTIONIST', true, 0)", email, passwordEncoder.encode(pass));
+        String token = login(email, pass).token();
+        int status = mvc.perform(get("/api/reservations").header("Authorization", auth(token))).andReturn().getResponse().getStatus();
+        assertThat(status).isIn(200,403);
+        if (status == 200) {
+            String body = mvc.perform(get("/api/reservations").header("Authorization", auth(token))).andReturn().getResponse().getContentAsString();
+            assertThat(body).isIn("[]","[ ]");
+        }
+    }
+
+    private long reservation(HotelFixture h, String status) {
+        return id("""
+                insert into reservations (adults, children, room_locked, check_in, check_out, created_at,
+                    payment_category_id, primary_guest_id, rate_id, room_id, status, tax_status, confirmation_number)
+                values (1,0,false,'2032-06-01 14:00:00','2032-06-03 12:00:00',now(),?,?,?,?,?, 'RESIDENT', ?) returning id
+                """, h.categoryId(), h.profileId(), h.rateId(), h.roomId(), status, "T-"+UUID.randomUUID().toString().substring(0,12));
+    }
+
+    private String loginUser(HotelFixture h, String email) throws Exception {
+        String pass = "Password12345!";
+        hotelUser(h.hotelId(), email, pass);
+        return login(email, pass).token();
+    }
+
+    private void assertForbiddenOrHidden(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder req, String token) throws Exception {
+        int status = mvc.perform(req.header("Authorization", auth(token))).andReturn().getResponse().getStatus();
+        assertThat(status).isIn(403,404);
+    }
+
+    private String reservationBody(HotelFixture h) {
+        return "{" +
+                "\"roomId\":"+h.roomId()+"," +
+                "\"rateId\":"+h.rateId()+"," +
+                "\"paymentCategoryId\":"+h.categoryId()+"," +
+                "\"primaryGuestId\":"+h.profileId()+"," +
+                "\"guestIds\":["+h.profileId()+"]," +
+                "\"checkIn\":\"2032-07-01T14:00:00\",\"checkOut\":\"2032-07-03T12:00:00\",\"adults\":1,\"children\":0,\"taxStatus\":\"RESIDENT\",\"roomLocked\":false,\"earlyCheckInAccepted\":false,\"lateCheckOutAccepted\":false,\"earlyExtraNightAccepted\":false,\"lateExtraNightAccepted\":false}";
+    }
+
+    @Test
+    void groupBookingAndCompanyCrossHotelAccessIsRejected() throws Exception {
+        HotelFixture a = hotelFixture("GA");
+        HotelFixture b = hotelFixture("GB");
+        String tokenA = loginUser(a, "ga-"+UUID.randomUUID()+"@sirius.test");
+
+        MvcResult created = mvc.perform(post("/api/group-bookings").header("Authorization", auth(tokenA))
+                .contentType(APPLICATION_JSON)
+                .content(groupBookingBody(a)))
+                .andExpect(status().isCreated()).andReturn();
+        long groupA = objectMapper.readTree(created.getResponse().getContentAsString()).path("group").path("id").asLong();
+
+        MvcResult createdB = mvc.perform(post("/api/group-bookings").header("Authorization", auth(adminToken))
+                .contentType(APPLICATION_JSON)
+                .content(groupBookingBody(b)))
+                .andExpect(status().isCreated()).andReturn();
+        long groupB = objectMapper.readTree(createdB.getResponse().getContentAsString()).path("group").path("id").asLong();
+
+        assertForbiddenOrHidden(get("/api/group-bookings/" + groupB), tokenA);
+        assertForbiddenOrHidden(get("/api/group-bookings/" + groupB + "/folios"), tokenA);
+        assertForbiddenOrHidden(get("/api/group-bookings/" + groupB + "/accruals"), tokenA);
+
+        int addMixed = mvc.perform(post("/api/group-bookings/" + groupA + "/reservations").header("Authorization", auth(tokenA))
+                .contentType(APPLICATION_JSON)
+                .content("{\"reservations\":[" + groupRoomAddBody(b) + "]}"))
+                .andReturn().getResponse().getStatus();
+        assertThat(addMixed).isIn(400,403,404,409);
+
+        // company/legal entity cross-hotel read should be hidden
+        long companyB = createCompanyForHotel(b);
+        int companyRead = mvc.perform(get("/api/companies/" + companyB).header("Authorization", auth(tokenA)))
+                .andReturn().getResponse().getStatus();
+        assertThat(companyRead).isIn(403,404);
+    }
+
+    private String groupBookingBody(HotelFixture h) {
+        return "{" +
+                "\"hotelId\":"+h.hotelId()+"," +
+                "\"groupName\":\"Group-"+suffix()+"\",\"organizerName\":\"Org\",\"contactPhone\":\"+380501112233\",\"contactEmail\":\"g"+suffix()+"@test.com\"," +
+                "\"checkIn\":\"2032-08-01T14:00:00\",\"checkOut\":\"2032-08-05T12:00:00\",\"adults\":1,\"children\":0,\"taxStatus\":\"RESIDENT\"}";
+    }
+
+    private String groupRoomAddBody(HotelFixture h) {
+        return "{" +
+                "\"roomId\":"+h.roomId()+",\"rateId\":"+h.rateId()+",\"paymentCategoryId\":"+h.categoryId()+",\"primaryGuestId\":"+h.profileId()+",\"guestIds\":["+h.profileId()+"]," +
+                "\"adults\":1,\"children\":0,\"roomLocked\":false,\"guestName\":\"Guest\",\"checkIn\":\"2032-08-01T14:00:00\",\"checkOut\":\"2032-08-03T12:00:00\",\"taxStatus\":\"RESIDENT\"}";
+    }
+
+    private long createCompanyForHotel(HotelFixture h) throws Exception {
+        String edrpou = String.format("%08d", Math.abs(UUID.randomUUID().hashCode()) % 100000000);
+        MvcResult le = mvc.perform(post("/api/legal-entities").header("Authorization", auth(adminToken))
+                .contentType(APPLICATION_JSON)
+                .content("{\"organizationalLegalForm\":\"LLC\",\"edrpou\":\""+edrpou+"\",\"fullName\":\"LE "+edrpou+"\",\"shortName\":\"LE"+edrpou.substring(0,4)+"\"}"))
+                .andExpect(status().isCreated()).andReturn();
+        long leId = objectMapper.readTree(le.getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(post("/api/hotels/"+h.hotelId()+"/legal-entities").header("Authorization", auth(adminToken))
+                .contentType(APPLICATION_JSON).content("["+leId+"]")).andExpect(status().isOk());
+        MvcResult c = mvc.perform(post("/api/companies").header("Authorization", auth(adminToken))
+                .contentType(APPLICATION_JSON).content("{\"legalEntityId\":"+leId+"}"))
+                .andExpect(status().isCreated()).andReturn();
+        return objectMapper.readTree(c.getResponse().getContentAsString()).get("id").asLong();
+    }
+    private String reservationBodyForHotel(HotelFixture targetHotel, Long roomId, Long rateId, Long categoryId, Long profileId) {
+        return "{" +
+                "\"roomId\":"+roomId+"," +
+                "\"rateId\":"+rateId+"," +
+                "\"paymentCategoryId\":"+categoryId+"," +
+                "\"primaryGuestId\":"+profileId+"," +
+                "\"guestIds\":["+profileId+"]," +
+                "\"checkIn\":\"2032-07-01T14:00:00\",\"checkOut\":\"2032-07-03T12:00:00\",\"adults\":1,\"children\":0,\"taxStatus\":\"RESIDENT\",\"roomLocked\":false,\"earlyCheckInAccepted\":false,\"lateCheckOutAccepted\":false,\"earlyExtraNightAccepted\":false,\"lateExtraNightAccepted\":false}";
+    }
+}
+

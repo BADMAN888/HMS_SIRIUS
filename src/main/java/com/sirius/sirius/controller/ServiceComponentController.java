@@ -15,7 +15,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/service-components")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN')")
 public class ServiceComponentController {
 
     private final ServiceComponentService service;

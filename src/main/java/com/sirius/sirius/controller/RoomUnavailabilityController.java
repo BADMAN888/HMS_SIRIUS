@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 @RequestMapping("/api/room-unavailabilities")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST')")
 public class RoomUnavailabilityController {
 
     private final RoomUnavailabilityService roomUnavailabilityService;

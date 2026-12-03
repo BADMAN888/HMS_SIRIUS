@@ -31,7 +31,13 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
 
     boolean existsByRole(Role role);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select user from UserEntity user where user.hotel.id = :hotelId and user.role = :role and user.enabled = true order by user.id")
+    List<UserEntity> findEnabledUsersByRoleAndHotelIdForUpdate(@Param("role") Role role, @Param("hotelId") Long hotelId);
+
     boolean existsByHotelId(Long hotelId);
+
+    List<UserEntity> findAllByHotel_Id(Long hotelId);
 
     List<UserEntity> findAllByHotel_IdAndRoleNot(Long hotelId, Role role);
 

@@ -27,7 +27,7 @@ class JwtFilterUserStateTest {
     void rejectsDisabledUsersWithUnauthorized() throws Exception {
         UserEntity user = new UserEntity();
         user.setEmail("user@example.test");
-        user.setRole(Role.USER);
+        user.setRole(Role.RECEPTIONIST);
         user.setEnabled(false);
 
         assertEquals(401, invokeFilter(user));
@@ -37,7 +37,7 @@ class JwtFilterUserStateTest {
     void rejectsAccessTokenIssuedBeforePasswordChange() throws Exception {
         UserEntity user = new UserEntity();
         user.setEmail("user@example.test");
-        user.setRole(Role.USER);
+        user.setRole(Role.RECEPTIONIST);
         user.setPasswordChangedAt(ISSUED_AT.plusSeconds(1));
 
         assertEquals(401, invokeFilter(user));
@@ -47,7 +47,7 @@ class JwtFilterUserStateTest {
     void acceptsAccessTokenIssuedAtPasswordChangeSecond() throws Exception {
         UserEntity user = new UserEntity();
         user.setEmail("user@example.test");
-        user.setRole(Role.USER);
+        user.setRole(Role.RECEPTIONIST);
         user.setPasswordChangedAt(ISSUED_AT);
 
         assertEquals(200, invokeFilter(user));

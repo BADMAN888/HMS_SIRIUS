@@ -21,7 +21,7 @@ import java.util.List;
 @RequestMapping("/api/accruals")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST')")
 public class AccrualController {
 
     private final AccrualService accrualService;

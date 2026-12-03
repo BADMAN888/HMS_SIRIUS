@@ -63,6 +63,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers("/auth/logout-all").authenticated();
+                    auth.requestMatchers("/auth/invitations/accept").permitAll();
                     auth.requestMatchers("/auth/**").permitAll();
                     auth.requestMatchers("/actuator/health").permitAll();
                     if (swaggerEnabled) {

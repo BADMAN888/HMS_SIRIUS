@@ -22,7 +22,7 @@ import java.time.LocalDate;
 @RequestMapping("/api/rates")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN')")
 public class RateController {
 
     private final RateService rateService;

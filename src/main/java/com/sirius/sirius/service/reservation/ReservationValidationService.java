@@ -1,9 +1,11 @@
 package com.sirius.sirius.service.reservation;
 
 import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.dto.ReservationRequest;
+import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.billing.CompanyEntity;
 import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
@@ -22,18 +24,23 @@ public class ReservationValidationService {
     private final RateRepository rateRepository;
     private final RoomCategoryRepository roomCategoryRepository;
     private final CompanyRepository companyRepository;
+    private final HotelAccessService hotelAccess;
 
     public RateEntity findRate(Long rateId) {
         if (rateId == null) {
             throw new ValidationException("Rate id must be specified");
         }
-
-        return rateRepository.findById(rateId)
+        RateEntity rate = rateRepository.findById(rateId)
                 .orElseThrow(() ->
                         new NotFoundException(
                                 "Rate with id: " + rateId + " not found"
                         )
                 );
+        if (rate.getCategory() == null || rate.getCategory().getHotel() == null
+                || !hotelAccess.canAccessHotel(rate.getCategory().getHotel().getId())) {
+            throw new ForbiddenException("No access to rate");
+        }
+        return rate;
     }
 
     public RoomCategoryEntity findPaymentCategory(Long categoryId) {
@@ -42,8 +49,7 @@ public class ReservationValidationService {
                     "Payment category id must be specified"
             );
         }
-
-        return roomCategoryRepository.findById(categoryId)
+        RoomCategoryEntity category = roomCategoryRepository.findById(categoryId)
                 .orElseThrow(() ->
                         new NotFoundException(
                                 "Payment category with id: "
@@ -51,19 +57,28 @@ public class ReservationValidationService {
                                         + " not found"
                         )
                 );
+        if (category.getHotel() == null || !hotelAccess.canAccessHotel(category.getHotel().getId())) {
+            throw new ForbiddenException("No access to payment category");
+        }
+        return category;
     }
 
     public CompanyEntity findCompany(Long companyId) {
         if (companyId == null) {
             return null;
         }
-
-        return companyRepository.findById(companyId)
+        CompanyEntity company = companyRepository.findById(companyId)
                 .orElseThrow(() ->
                         new NotFoundException(
                                 "Company with id: " + companyId + " not found"
                         )
                 );
+        if (company.getLegalEntity() != null && company.getLegalEntity().getHotels() != null
+                && !company.getLegalEntity().getHotels().isEmpty()
+                && company.getLegalEntity().getHotels().stream().noneMatch(h -> hotelAccess.canAccessHotel(h.getId()))) {
+            throw new ForbiddenException("No access to company");
+        }
+        return company;
     }
 
     public void validatePaymentCategory(

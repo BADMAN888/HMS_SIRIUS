@@ -11,9 +11,11 @@ import com.sirius.sirius.dto.CashShiftOpenRequest;
 import com.sirius.sirius.dto.CashShiftResponse;
 import com.sirius.sirius.dto.CashLegalEntityTotalsResponse;
 import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.security.CurrentUser;
+import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.billing.CashOperationEntity;
 import com.sirius.sirius.store.entity.billing.CashRegisterEntity;
@@ -64,12 +66,14 @@ public class CashRegisterService {
     private final CashOperationMapper operationMapper;
     private final CashReportSnapshotBuilder snapshotBuilder;
     private final CurrentUser currentUserProvider;
+    private final HotelAccessService hotelAccess;
 
     @Value("${app.cash.auto-open-shift:true}")
     private boolean autoOpenShift;
 
     @Transactional(readOnly = true)
     public List<CashRegisterResponse> list(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) throw new ForbiddenException("No access to hotel");
         return registers.findAllByHotelIdOrderById(hotelId).stream()
                 .map(registerMapper::toRegisterResponse)
                 .toList();
@@ -77,6 +81,7 @@ public class CashRegisterService {
 
     @Transactional(readOnly = true)
     public CashRegisterResponse getRegister(Long registerId) {
+        if (!hotelAccess.canAccessCashRegister(registerId)) throw new ForbiddenException("No access to cash register");
         return registerMapper.toRegisterResponse(register(registerId));
     }
 
@@ -99,6 +104,7 @@ public class CashRegisterService {
 
     @Transactional(readOnly = true)
     public CashShiftResponse currentShift(Long registerId) {
+        if (!hotelAccess.canAccessCashRegister(registerId)) throw new ForbiddenException("No access to cash register");
         register(registerId);
         return shifts.findFirstByCashRegisterIdOrderByOpenedAtDesc(registerId)
                 .map(this::shiftDto)
@@ -106,6 +112,7 @@ public class CashRegisterService {
     }
 
     public CashShiftResponse openShift(Long registerId, CashShiftOpenRequest request) {
+        if (!hotelAccess.canAccessCashRegister(registerId)) throw new ForbiddenException("No access to cash register");
         CashRegisterEntity register = registers.findByIdForUpdate(registerId)
                 .orElseThrow(() -> new NotFoundException("Касу не знайдено"));
         validateCanOpenShift(register);
@@ -121,6 +128,7 @@ public class CashRegisterService {
             boolean incoming,
             CashServiceOperationRequest request
     ) {
+        if (!hotelAccess.canAccessCashRegister(registerId)) throw new ForbiddenException("No access to cash register");
         CashRegisterShiftEntity shift = openShiftForUpdate(registerId, shiftId);
         if (!incoming && currentCash(shift).compareTo(request.amount()) < 0) {
             throw new ConflictException("Недостатньо готівки в касі для цієї видачі");
@@ -133,6 +141,7 @@ public class CashRegisterService {
 
     @Transactional(readOnly = true)
     public List<CashOperationResponse> shiftOperations(Long registerId, Long shiftId) {
+        if (!hotelAccess.canAccessCashRegister(registerId)) throw new ForbiddenException("No access to cash register");
         ensureShift(registerId, shiftId);
         return operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shiftId).stream()
                 .map(operationMapper::toResponse)
@@ -140,6 +149,7 @@ public class CashRegisterService {
     }
 
     public CashRegisterReportResponse xReport(Long registerId, Long shiftId) {
+        if (!hotelAccess.canAccessCashRegister(registerId)) throw new ForbiddenException("No access to cash register");
         CashRegisterShiftEntity shift = openShiftForUpdate(registerId, shiftId);
         List<CashOperationEntity> items = operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shiftId);
         CashShiftResponse summary = shiftDto(shift, items);
@@ -155,6 +165,7 @@ public class CashRegisterService {
             Long shiftId,
             CashShiftCloseRequest request
     ) {
+        if (!hotelAccess.canAccessCashRegister(registerId)) throw new ForbiddenException("No access to cash register");
         CashRegisterShiftEntity shift = openShiftForUpdate(registerId, shiftId);
         List<CashOperationEntity> items = operations.findAllByShiftIdOrderByOperationDateDescIdDesc(shiftId);
         LocalDateTime closedAt = closeShiftState(shift, items, request.actualBalance());
@@ -179,9 +190,14 @@ public class CashRegisterService {
             LocalDateTime from,
             LocalDateTime to
     ) {
+        Long scopedHotelId = hotelAccess.isAdmin() ? hotelId : hotelAccess.currentHotelId();
+        if (!hotelAccess.isAdmin() && hotelId != null && !hotelId.equals(scopedHotelId)) {
+            throw new ForbiddenException("No access to cash operations");
+        }
+        if (!hotelAccess.canSearchCashOperations(scopedHotelId, registerId)) throw new ForbiddenException("No access to cash operations");
         validateSearchRange(from, to);
         List<CashOperationEntity> found = operations.search(
-                hotelId, legalEntityId, registerId, cashierId, type, method, shiftId, from, to);
+                scopedHotelId, legalEntityId, registerId, cashierId, type, method, shiftId, from, to);
         List<CashLegalEntityTotalsResponse> totals = groupByLegalEntity(found).values().stream()
                 .map(registerMapper::toLegalEntityTotals)
                 .toList();
@@ -216,6 +232,7 @@ public class CashRegisterService {
             BigDecimal amount,
             String description
     ) {
+        if (!hotelAccess.canAccessHotel(hotelId)) throw new ForbiddenException("No access to hotel");
         validateDepositMethod(method);
         CashRegisterEntity register = registers.findByHotel_IdAndLegalEntity_Id(hotelId, legalEntityId)
                 .orElseThrow(() -> new ConflictException("Для юридичної особи не створена каса"));

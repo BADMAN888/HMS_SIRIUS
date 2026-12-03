@@ -30,7 +30,7 @@ class AdminUserServiceAccessTest {
         UserRepository users = mock(UserRepository.class);
         RefreshTokenRepository tokens = mock(RefreshTokenRepository.class);
         UserEntity admin = user(1L, Role.ADMIN);
-        UserEntity target = user(2L, Role.USER);
+        UserEntity target = user(2L, Role.RECEPTIONIST);
         authenticate(admin);
         when(users.findEnabledUsersByRoleForUpdate(Role.ADMIN)).thenReturn(List.of(admin));
         when(users.findByIdForUpdate(2L)).thenReturn(Optional.of(target));
@@ -63,10 +63,25 @@ class AdminUserServiceAccessTest {
     void adminPasswordResetUsesCredentialService() {
         UserRepository users = mock(UserRepository.class);
         UserCredentialService credentials = mock(UserCredentialService.class);
+        UserEntity target = user(3L, Role.RECEPTIONIST);
         authenticate(user(1L, Role.ADMIN));
+        when(users.findByIdForUpdate(3L)).thenReturn(Optional.of(target));
         AdminUserService service = new AdminUserService(users, mock(HotelRepository.class),
                 mock(PasswordEncoder.class), credentials, mock(RefreshTokenRepository.class),
-                new com.sirius.sirius.security.CurrentUser());
+                new com.sirius.sirius.security.CurrentUser(), new com.sirius.sirius.security.HotelAccessService(
+                mock(com.sirius.sirius.store.repository.ReservationRepository.class),
+                mock(com.sirius.sirius.store.repository.RoomRepository.class),
+                mock(com.sirius.sirius.store.repository.RoomCategoryRepository.class),
+                mock(com.sirius.sirius.store.repository.RateRepository.class),
+                mock(com.sirius.sirius.store.repository.FacilityRepository.class),
+                mock(com.sirius.sirius.store.repository.FolioRepository.class),
+                mock(com.sirius.sirius.store.repository.AccrualRepository.class),
+                mock(com.sirius.sirius.store.repository.PaymentRepository.class),
+                mock(com.sirius.sirius.store.repository.BalanceAccountRepository.class),
+                mock(com.sirius.sirius.store.repository.CashRegisterRepository.class),
+                mock(com.sirius.sirius.store.repository.ProfileRepository.class),
+                mock(com.sirius.sirius.store.repository.GuestDocumentRepository.class),
+                new com.sirius.sirius.security.CurrentUser()));
 
         service.resetPassword(3L, "new-password-long");
 
@@ -76,7 +91,20 @@ class AdminUserServiceAccessTest {
     private AdminUserService service(UserRepository users, RefreshTokenRepository tokens) {
         return new AdminUserService(users, mock(HotelRepository.class), mock(PasswordEncoder.class),
                 mock(UserCredentialService.class), tokens,
-                new com.sirius.sirius.security.CurrentUser());
+                new com.sirius.sirius.security.CurrentUser(), new com.sirius.sirius.security.HotelAccessService(
+                mock(com.sirius.sirius.store.repository.ReservationRepository.class),
+                mock(com.sirius.sirius.store.repository.RoomRepository.class),
+                mock(com.sirius.sirius.store.repository.RoomCategoryRepository.class),
+                mock(com.sirius.sirius.store.repository.RateRepository.class),
+                mock(com.sirius.sirius.store.repository.FacilityRepository.class),
+                mock(com.sirius.sirius.store.repository.FolioRepository.class),
+                mock(com.sirius.sirius.store.repository.AccrualRepository.class),
+                mock(com.sirius.sirius.store.repository.PaymentRepository.class),
+                mock(com.sirius.sirius.store.repository.BalanceAccountRepository.class),
+                mock(com.sirius.sirius.store.repository.CashRegisterRepository.class),
+                mock(com.sirius.sirius.store.repository.ProfileRepository.class),
+                mock(com.sirius.sirius.store.repository.GuestDocumentRepository.class),
+                new com.sirius.sirius.security.CurrentUser()));
     }
 
     private void authenticate(UserEntity user) {

@@ -28,7 +28,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.time.Duration;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -40,13 +40,15 @@ public class DocumentService {
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
     private static final int DOCUMENT_CACHE_LIMIT = 24;
     private static final int PREVIEW_CACHE_LIMIT = 8;
+    private static final Duration DOCUMENT_CACHE_TTL = Duration.ofMinutes(10);
+    private static final Duration PREVIEW_CACHE_TTL = Duration.ofMinutes(10);
     private final ReservationService reservationService;
     private final GroupBookingService groupBookingService;
     private final HotelService hotelService;
     private final RoomCategoryService roomCategoryService;
     private final Map<DocumentFormat, DocumentGenerator> generators;
-    private final Map<DocumentCacheKey, GeneratedDocument> documentCache = new ConcurrentHashMap<>();
-    private final Map<PreviewCacheKey, GeneratedDocument> previewCache = new ConcurrentHashMap<>();
+    private final BoundedDocumentCache<DocumentCacheKey> documentCache = new BoundedDocumentCache<>(DOCUMENT_CACHE_LIMIT, DOCUMENT_CACHE_TTL);
+    private final BoundedDocumentCache<PreviewCacheKey> previewCache = new BoundedDocumentCache<>(PREVIEW_CACHE_LIMIT, PREVIEW_CACHE_TTL);
 
     public DocumentService(ReservationService reservationService, GroupBookingService groupBookingService,
                            HotelService hotelService, RoomCategoryService roomCategoryService,
@@ -91,7 +93,7 @@ public class DocumentService {
                                                   DocumentType type, String filePrefix) {
         DocumentData data = loadGroupDocumentData(groupId);
         DocumentCacheKey key = new DocumentCacheKey(groupId, type, format, data);
-        return cached(documentCache, key, DOCUMENT_CACHE_LIMIT,
+        return cached(documentCache, key,
                 () -> createDocument(groupId, format, type, filePrefix, data));
     }
 
@@ -99,7 +101,7 @@ public class DocumentService {
                                                             DocumentType type, String filePrefix) {
         DocumentData data = loadDocumentData(reservationId);
         DocumentCacheKey key = new DocumentCacheKey(reservationId, type, format, data);
-        return cached(documentCache, key, DOCUMENT_CACHE_LIMIT,
+        return cached(documentCache, key,
                 () -> createDocument(reservationId, format, type, filePrefix, data));
     }
 
@@ -206,10 +208,10 @@ public class DocumentService {
     private GeneratedDocument generateGroupPreview(Long groupId, DocumentType type, String filePrefix) {
         DocumentData data = loadGroupDocumentData(groupId);
         DocumentCacheKey pdfKey = new DocumentCacheKey(groupId, type, DocumentFormat.PDF, data);
-        GeneratedDocument pdf = cached(documentCache, pdfKey, DOCUMENT_CACHE_LIMIT,
+        GeneratedDocument pdf = cached(documentCache, pdfKey,
                 () -> createDocument(groupId, DocumentFormat.PDF, type, filePrefix, data));
         PreviewCacheKey previewKey = new PreviewCacheKey(groupId, type, data);
-        return cached(previewCache, previewKey, PREVIEW_CACHE_LIMIT,
+        return cached(previewCache, previewKey,
                 () -> renderPreview(pdf, filePrefix, groupId));
     }
 
@@ -263,10 +265,10 @@ public class DocumentService {
         String filePrefix = type == DocumentType.REGISTRATION_CARD ? "registration-card" : "booking-confirmation";
         DocumentData data = loadDocumentData(reservationId);
         DocumentCacheKey pdfKey = new DocumentCacheKey(reservationId, type, DocumentFormat.PDF, data);
-        GeneratedDocument pdf = cached(documentCache, pdfKey, DOCUMENT_CACHE_LIMIT,
+        GeneratedDocument pdf = cached(documentCache, pdfKey,
                 () -> createDocument(reservationId, DocumentFormat.PDF, type, filePrefix, data));
         PreviewCacheKey previewKey = new PreviewCacheKey(reservationId, type, data);
-        return cached(previewCache, previewKey, PREVIEW_CACHE_LIMIT,
+        return cached(previewCache, previewKey,
                 () -> renderPreview(pdf, filePrefix, reservationId));
     }
 
@@ -282,15 +284,9 @@ public class DocumentService {
         }
     }
 
-    private <K> GeneratedDocument cached(Map<K, GeneratedDocument> cache, K key, int limit,
+    private <K> GeneratedDocument cached(BoundedDocumentCache<K> cache, K key,
                                           Supplier<GeneratedDocument> factory) {
-        GeneratedDocument result = cache.computeIfAbsent(key, ignored -> factory.get());
-        if (cache.size() > limit) {
-            for (K staleKey : cache.keySet()) {
-                if (!staleKey.equals(key) && cache.remove(staleKey) != null) break;
-            }
-        }
-        return result;
+        return cache.get(key, factory);
     }
 
     private record DocumentCacheKey(Long reservationId, DocumentType type,

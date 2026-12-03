@@ -24,7 +24,7 @@ import java.util.List;
 @RequestMapping("/api/balance-accounts")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST')")
 public class BalanceAccountController {
 
     private final BalanceAccountService balanceAccountService;
@@ -110,6 +110,7 @@ public class BalanceAccountController {
         );
     }
 
+    @PreAuthorize("@hotelAccess.canAccessAccount(#p0)")
     @PostMapping("/{accountId}/refund")
     public ResponseEntity<BalanceAccountResponse> refund(
             @PathVariable @Positive Long accountId,
@@ -151,6 +152,7 @@ public class BalanceAccountController {
         return ResponseEntity.ok(balanceAccountService.close(accountId));
     }
 
+    @PreAuthorize("@hotelAccess.canAccessAccount(#p0)")
     @PostMapping("/{accountId}/debit")
     public ResponseEntity<BalanceAccountResponse> debit(
             @PathVariable @Positive Long accountId,

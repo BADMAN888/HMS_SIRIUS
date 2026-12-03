@@ -1,6 +1,11 @@
 package com.sirius.sirius.store.enums;
 
 public enum Role {
-    USER,
-    ADMIN
+    ADMIN,
+    HOTEL_ADMIN,
+    MANAGER,
+    ACCOUNTANT,
+    RECEPTIONIST,
+    HOUSEKEEPING,
+    VIEWER
 }

@@ -18,7 +18,7 @@ import java.util.List;
 @RequestMapping("/api/legal-entities")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN')")
 public class LegalEntityController {
 
     private final LegalEntityService legalEntityService;

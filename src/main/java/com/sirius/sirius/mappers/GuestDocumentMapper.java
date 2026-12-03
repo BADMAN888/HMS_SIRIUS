@@ -17,6 +17,8 @@ public interface GuestDocumentMapper {
     @Mapping(target = "documentNumberHash", ignore = true)
     GuestDocumentEntity toEntity(GuestDocumentRequest request);
 
+    @Mapping(target = "documentNumber", expression = "java(mask(entity.getDocumentNumber()))")
+    @Mapping(target = "recordNumber", expression = "java(mask(entity.getRecordNumber()))")
     GuestDocumentResponse toResponse(GuestDocumentEntity entity);
 
     @Mapping(target = "id", ignore = true)
@@ -27,4 +29,11 @@ public interface GuestDocumentMapper {
             GuestDocumentRequest request,
             @MappingTarget GuestDocumentEntity entity
     );
+
+    default String mask(String value) {
+        if (value == null || value.isBlank()) return value;
+        String trimmed = value.trim();
+        int visible = Math.min(4, trimmed.length());
+        return "*".repeat(Math.max(0, trimmed.length() - visible)) + trimmed.substring(trimmed.length() - visible);
+    }
 }

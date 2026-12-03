@@ -21,8 +21,8 @@ class GuestDocumentMapperTest {
 
         var response = mapper.toResponse(entity);
 
-        assertEquals("••••", response.documentNumber());
-        assertEquals("••••", response.recordNumber());
+        assertEquals("***********cret", response.documentNumber());
+        assertEquals("*********cret", response.recordNumber());
         assertNotEquals(entity.getDocumentNumber(), response.documentNumber());
         assertNotEquals(entity.getRecordNumber(), response.recordNumber());
     }

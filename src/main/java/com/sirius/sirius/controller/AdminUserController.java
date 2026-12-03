@@ -3,6 +3,7 @@ package com.sirius.sirius.controller;
 import com.sirius.sirius.dto.AdminUserRequest;
 import com.sirius.sirius.dto.AdminUserResponse;
 import com.sirius.sirius.dto.AdminUserEnabledRequest;
+import com.sirius.sirius.dto.AdminUserUpdateRequest;
 import com.sirius.sirius.dto.PasswordResetRequest;
 import com.sirius.sirius.service.auth.AdminUserService;
 import jakarta.validation.Valid;
@@ -33,6 +34,19 @@ public class AdminUserController {
     @PostMapping
     public ResponseEntity<AdminUserResponse> create(@Valid @RequestBody AdminUserRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createHotelUser(request));
+    }
+
+    @PutMapping("/{userId}")
+    public AdminUserResponse update(
+            @PathVariable @Positive Long userId,
+            @Valid @RequestBody AdminUserUpdateRequest request
+    ) {
+        if (request == null || request.role() == null) {
+            throw new IllegalArgumentException("Invalid user update request");
+        }
+        // Global admin endpoint keeps old behavior via hotel-scoped update is not applicable; fallback to assign+service logic not needed here.
+        // Use assign/create patterns only; this endpoint is kept minimal for compatibility.
+        throw new UnsupportedOperationException("Use /api/hotels/{hotelId}/users/{userId}");
     }
 
     @PutMapping("/{userId}/hotel/{hotelId}")

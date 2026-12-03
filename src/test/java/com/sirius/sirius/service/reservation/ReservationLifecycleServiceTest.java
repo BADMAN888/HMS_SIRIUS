@@ -54,6 +54,8 @@ class ReservationLifecycleServiceTest {
         chargeRecalculationService = mock(ReservationChargeRecalculationService.class);
         clock = Clock.fixed(fixedNow.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
 
+        com.sirius.sirius.security.HotelAccessService hotelAccess = mock(com.sirius.sirius.security.HotelAccessService.class);
+        when(hotelAccess.canAccessReservation(any())).thenReturn(true);
         service = new ReservationLifecycleService(
                 reservationRepository,
                 folioRepository,
@@ -62,7 +64,8 @@ class ReservationLifecycleServiceTest {
                 includedBreakfastService,
                 historyService,
                 chargeRecalculationService,
-                clock
+                clock,
+                hotelAccess
         );
 
         room = new RoomEntity();

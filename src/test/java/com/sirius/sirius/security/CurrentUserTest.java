@@ -30,7 +30,7 @@ class CurrentUserTest {
 
     @Test
     void getReturnsTheAuthenticatedUser() {
-        UserEntity user = user(Role.USER);
+        UserEntity user = user(Role.RECEPTIONIST);
         authenticate(user);
 
         assertSame(user, currentUser.get());
@@ -43,7 +43,7 @@ class CurrentUserTest {
         authenticate(admin);
         assertSame(admin, currentUser.requireAdmin());
 
-        authenticate(user(Role.USER));
+        authenticate(user(Role.RECEPTIONIST));
         ForbiddenException error = assertThrows(ForbiddenException.class, currentUser::requireAdmin);
         assertEquals("Access denied", error.getMessage());
     }

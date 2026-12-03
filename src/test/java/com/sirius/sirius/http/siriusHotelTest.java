@@ -591,7 +591,7 @@ public class siriusHotelTest extends IntegrationTestBase {
         String email = "employee" + run + "@test.com";
         MvcResult created = mvc.perform(post("/api/admin/users").header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Emp "+run+"\",\"email\":\""+email+"\",\"password\":\"Password12345!\",\"hotelId\":"+hotelId+"}"))
+                        .content("{\"fullName\":\"Emp "+run+"\",\"email\":\""+email+"\",\"password\":\"Password12345!\",\"hotelId\":"+hotelId+",\"role\":\"RECEPTIONIST\"}"))
                 .andExpect(status().isCreated()).andReturn();
         long userId = id(created);
         mvc.perform(put("/api/admin/users/{userId}/hotel/{hotelId}", userId, hotelId).header("Authorization", auth(adminToken)))

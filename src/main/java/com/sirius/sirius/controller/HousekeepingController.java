@@ -19,7 +19,7 @@ import java.time.LocalDate;
 @RequestMapping("/api/housekeeping")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST','HOUSEKEEPING')")
 public class HousekeepingController {
 
     private final HousekeepingService housekeepingService;

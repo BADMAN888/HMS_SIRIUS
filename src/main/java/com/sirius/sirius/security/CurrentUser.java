@@ -42,4 +42,12 @@ public class CurrentUser {
         }
         return user;
     }
+
+    public UserEntity requireUserManager(String unauthorizedMessage, String forbiddenMessage) {
+        UserEntity user = get(unauthorizedMessage);
+        if (user.getRole() != Role.ADMIN && user.getRole() != Role.HOTEL_ADMIN) {
+            throw new ForbiddenException(forbiddenMessage);
+        }
+        return user;
+    }
 }

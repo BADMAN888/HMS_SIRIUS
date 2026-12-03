@@ -3,6 +3,7 @@ package com.sirius.sirius.service.hotel;
 import com.sirius.sirius.dto.RoomCategoryRequest;
 import com.sirius.sirius.dto.RoomCategoryResponse;
 import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.mappers.RoomCategoryMapper;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
@@ -48,6 +49,9 @@ public class RoomCategoryService {
     }
 
     public List<RoomCategoryResponse> getAllByHotelId(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) {
+            throw new ForbiddenException("No access to hotel");
+        }
         if (!hotelRepository.existsById(hotelId)) {
             throw new NotFoundException(
                     "Hotel with id: " + hotelId + " not found"

@@ -8,6 +8,8 @@ import com.sirius.sirius.mappers.LegalEntityMapper;
 import com.sirius.sirius.store.entity.billing.LegalEntityEntity;
 import com.sirius.sirius.store.repository.HotelRepository;
 import com.sirius.sirius.store.repository.LegalEntityRepository;
+import com.sirius.sirius.security.HotelAccessService;
+import com.sirius.sirius.exception.ForbiddenException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,11 +24,13 @@ public class LegalEntityService {
     private final LegalEntityRepository legalEntityRepository;
     private final HotelRepository hotelRepository;
     private final LegalEntityMapper legalEntityMapper;
+    private final HotelAccessService hotelAccess;
 
     @Transactional
     public LegalEntityResponse create(LegalEntityRequest request) {
+        if (!hotelAccess.isAdmin()) throw new ForbiddenException("No access");
         if (legalEntityRepository.existsByEdrpou(request.edrpou())) {
-            throw new ConflictException("Юридична особа з таким ЄДРПОУ вже існує");
+            throw new ConflictException("Legal entity with this EDRPOU already exists");
         }
         return legalEntityMapper.toResponse(
                 legalEntityRepository.save(legalEntityMapper.toEntity(request))
@@ -34,18 +38,24 @@ public class LegalEntityService {
     }
 
     public List<LegalEntityResponse> findAll() {
-        return legalEntityRepository.findAll().stream()
-                .map(legalEntityMapper::toResponse)
-                .toList();
+        if (hotelAccess.isAdmin()) {
+            return legalEntityRepository.findAll().stream().map(legalEntityMapper::toResponse).toList();
+        }
+        Long hotelId = hotelAccess.currentHotelId();
+        if (hotelId == null) return List.of();
+        return legalEntityRepository.findAllByHotels_Id(hotelId).stream().map(legalEntityMapper::toResponse).toList();
     }
 
     public LegalEntityResponse findById(Long id) {
-        return legalEntityMapper.toResponse(getLegalEntity(id));
+        LegalEntityEntity entity = getLegalEntity(id);
+        ensureAccess(entity);
+        return legalEntityMapper.toResponse(entity);
     }
 
     public List<LegalEntityResponse> findByHotelId(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) throw new ForbiddenException("No access to hotel");
         if (!hotelRepository.existsById(hotelId)) {
-            throw new NotFoundException("Готель з ID " + hotelId + " не знайдено");
+            throw new NotFoundException("Hotel with id " + hotelId + " not found");
         }
         return legalEntityRepository.findAllByHotels_Id(hotelId).stream()
                 .map(legalEntityMapper::toResponse)
@@ -54,9 +64,10 @@ public class LegalEntityService {
 
     @Transactional
     public LegalEntityResponse update(Long id, LegalEntityRequest request) {
+        if (!hotelAccess.isAdmin()) throw new ForbiddenException("No access");
         LegalEntityEntity entity = getLegalEntity(id);
         if (legalEntityRepository.existsByEdrpouAndIdNot(request.edrpou(), id)) {
-            throw new ConflictException("Юридична особа з таким ЄДРПОУ вже існує");
+            throw new ConflictException("Legal entity with this EDRPOU already exists");
         }
         legalEntityMapper.updateEntity(request, entity);
         return legalEntityMapper.toResponse(legalEntityRepository.save(entity));
@@ -64,6 +75,7 @@ public class LegalEntityService {
 
     @Transactional
     public void deactivate(Long id) {
+        if (!hotelAccess.isAdmin()) throw new ForbiddenException("No access");
         LegalEntityEntity entity = getLegalEntity(id);
         entity.setActive(false);
         legalEntityRepository.save(entity);
@@ -71,9 +83,18 @@ public class LegalEntityService {
 
     @Transactional
     public void activate(Long id) {
+        if (!hotelAccess.isAdmin()) throw new ForbiddenException("No access");
         LegalEntityEntity entity = getLegalEntity(id);
         entity.setActive(true);
         legalEntityRepository.save(entity);
+    }
+
+    private void ensureAccess(LegalEntityEntity entity) {
+        if (hotelAccess.isAdmin()) return;
+        Long hotelId = hotelAccess.currentHotelId();
+        boolean ok = hotelId != null && entity.getHotels() != null
+                && entity.getHotels().stream().anyMatch(h -> h != null && hotelId.equals(h.getId()));
+        if (!ok) throw new ForbiddenException("No access");
     }
 
     private LegalEntityEntity getLegalEntity(Long id) {

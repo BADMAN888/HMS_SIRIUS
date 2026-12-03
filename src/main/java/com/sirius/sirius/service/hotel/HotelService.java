@@ -3,6 +3,7 @@ package com.sirius.sirius.service.hotel;
 import com.sirius.sirius.dto.HotelRequest;
 import com.sirius.sirius.dto.HotelResponse;
 import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.mappers.HotelMapper;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
@@ -59,6 +60,9 @@ public class HotelService {
 
     @Transactional
     public HotelResponse setLegalEntities(Long hotelId, List<Long> legalEntityIds) {
+        if (!hotelAccess.canManageHotelSettings(hotelId)) {
+            throw new ForbiddenException("No access to hotel");
+        }
         HotelEntity hotel = hotelRepository.findById(hotelId)
                 .orElseThrow(() -> new NotFoundException("Hotel not found with id: " + hotelId));
         List<Long> uniqueIds = legalEntityIds == null

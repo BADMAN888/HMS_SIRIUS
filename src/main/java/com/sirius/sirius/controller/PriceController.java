@@ -20,7 +20,7 @@ import java.util.List;
 @RequestMapping("/api/prices")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN')")
 public class PriceController {
 
     private final PriceService priceService;

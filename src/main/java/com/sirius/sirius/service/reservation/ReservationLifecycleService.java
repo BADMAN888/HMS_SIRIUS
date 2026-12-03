@@ -1,7 +1,9 @@
 package com.sirius.sirius.service.reservation;
 
 import com.sirius.sirius.exception.ConflictException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
+import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.service.billing.FolioService;
 import com.sirius.sirius.store.entity.billing.FolioEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
@@ -36,6 +38,7 @@ public class ReservationLifecycleService {
     private final ReservationHistoryService historyService;
     private final ReservationChargeRecalculationService chargeRecalculationService;
     private final Clock clock;
+    private final HotelAccessService hotelAccess;
 
     public void cancel(Long id) {
         cancel(id, null);
@@ -182,6 +185,9 @@ public class ReservationLifecycleService {
     private ReservationEntity findByIdForUpdate(Long id) {
         if (id == null) {
             throw new NotFoundException("Reservation not found");
+        }
+        if (!hotelAccess.canAccessReservation(id)) {
+            throw new ForbiddenException("No access to reservation");
         }
 
         return reservationRepository.findByIdForUpdate(id)

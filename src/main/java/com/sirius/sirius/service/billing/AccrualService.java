@@ -6,6 +6,7 @@ import com.sirius.sirius.dto.AccrualResponse;
 import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.mappers.AccrualMapper;
 import com.sirius.sirius.store.entity.billing.AccrualEntity;
 import com.sirius.sirius.store.entity.billing.CustomerEntity;
@@ -49,6 +50,9 @@ public class AccrualService {
     private final Clock clock;
 
     public AccrualResponse getById(Long id) {
+        if (!hotelAccess.canAccessAccrual(id)) {
+            throw new ForbiddenException("No access to accrual");
+        }
         return accrualMapper.toResponse(getAccrual(id));
     }
 
@@ -63,6 +67,9 @@ public class AccrualService {
     }
 
     public List<AccrualResponse> getByFolioId(Long folioId) {
+        if (!hotelAccess.canAccessFolio(folioId)) {
+            throw new ForbiddenException("No access to folio");
+        }
         ensureFolioExists(folioId);
 
         return accrualRepository.findAllByFolioId(folioId)
@@ -349,6 +356,9 @@ public class AccrualService {
     }
 
     public List<AccrualResponse> getUnassignedByHotelId(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) {
+            throw new ForbiddenException("No access to hotel");
+        }
         return accrualRepository.findAllByHotelIdAndFolioIsNull(hotelId)
                 .stream()
                 .map(accrualMapper::toResponse)
@@ -356,6 +366,9 @@ public class AccrualService {
     }
 
     public List<AccrualResponse> getUnassignedByReservationId(Long reservationId) {
+        if (!hotelAccess.canAccessReservation(reservationId)) {
+            throw new ForbiddenException("No access to reservation");
+        }
         return accrualRepository.findAllByReservationIdAndFolioIsNull(reservationId)
                 .stream()
                 .map(accrualMapper::toResponse)

@@ -101,11 +101,11 @@ public class ProfileService {
 
     @Transactional
     public ProfileResponse mergeProfiles(ProfileMergeRequest request) {
-        if (request.keepProfileId().equals(request.mergeProfileId())) throw new ForbiddenException("Оберіть два різні профайли");
+        if (request.keepProfileId().equals(request.mergeProfileId())) throw new ForbiddenException("РћР±РµСЂС–С‚СЊ РґРІР° СЂС–Р·РЅС– РїСЂРѕС„Р°Р№Р»Рё");
         ProfileEntity keep = findProfile(request.keepProfileId());
         ProfileEntity duplicate = findProfile(request.mergeProfileId());
         if (keep.getHotel() == null || duplicate.getHotel() == null || !keep.getHotel().getId().equals(duplicate.getHotel().getId())) {
-            throw new ForbiddenException("Об’єднати можна лише профайли одного готелю");
+            throw new ForbiddenException("РћР±вЂ™С”РґРЅР°С‚Рё РјРѕР¶РЅР° Р»РёС€Рµ РїСЂРѕС„Р°Р№Р»Рё РѕРґРЅРѕРіРѕ РіРѕС‚РµР»СЋ");
         }
         reservationsForMerge(duplicate.getId()).forEach(reservation -> {
             if (reservation.getPrimaryGuest() != null && reservation.getPrimaryGuest().getId().equals(duplicate.getId())) reservation.setPrimaryGuest(keep);
@@ -132,7 +132,7 @@ public class ProfileService {
     private Long resolveSearchHotel(Long requestedHotelId) {
         if (hotelAccess.isAdmin()) return requestedHotelId;
         Long currentHotelId = hotelAccess.currentHotelId();
-        if (currentHotelId == null || requestedHotelId != null && !currentHotelId.equals(requestedHotelId)) throw new ForbiddenException("Немає доступу до профайлів цього готелю");
+        if (currentHotelId == null || requestedHotelId != null && !currentHotelId.equals(requestedHotelId)) throw new ForbiddenException("РќРµРјР°С” РґРѕСЃС‚СѓРїСѓ РґРѕ РїСЂРѕС„Р°Р№Р»С–РІ С†СЊРѕРіРѕ РіРѕС‚РµР»СЋ");
         return currentHotelId;
     }
 
@@ -141,11 +141,11 @@ public class ProfileService {
     private static String similarityReason(ProfileEntity a, ProfileEntity b) {
         String aPhone = normalize(a.getPhoneNumber()), bPhone = normalize(b.getPhoneNumber());
         String aEmail = normalize(a.getEmail()), bEmail = normalize(b.getEmail());
-        if (!aPhone.isBlank() && aPhone.equals(bPhone)) return "Однаковий номер телефону";
-        if (!aEmail.isBlank() && aEmail.equals(bEmail)) return "Однакова електронна пошта";
+        if (!aPhone.isBlank() && aPhone.equals(bPhone)) return "РћРґРЅР°РєРѕРІРёР№ РЅРѕРјРµСЂ С‚РµР»РµС„РѕРЅСѓ";
+        if (!aEmail.isBlank() && aEmail.equals(bEmail)) return "РћРґРЅР°РєРѕРІР° РµР»РµРєС‚СЂРѕРЅРЅР° РїРѕС€С‚Р°";
         String aName = normalize(a.getFirstName()) + normalize(a.getLastName());
         String bName = normalize(b.getFirstName()) + normalize(b.getLastName());
-        if (aName.length() >= 5 && (aName.equals(bName) || editDistance(aName, bName) <= 2)) return "Схожі ім’я та прізвище";
+        if (aName.length() >= 5 && (aName.equals(bName) || editDistance(aName, bName) <= 2)) return "РЎС…РѕР¶С– С–РјвЂ™СЏ С‚Р° РїСЂС–Р·РІРёС‰Рµ";
         return null;
     }
     private static int editDistance(String a, String b) {
@@ -247,7 +247,7 @@ public class ProfileService {
                 );
         if (!hotelAccess.isAdmin()
                 && (profile.getHotel() == null || !hotelAccess.canAccessHotel(profile.getHotel().getId()))) {
-            throw new ForbiddenException("Немає доступу до профілю гостя цього готелю");
+            throw new ForbiddenException("РќРµРјР°С” РґРѕСЃС‚СѓРїСѓ РґРѕ РїСЂРѕС„С–Р»СЋ РіРѕСЃС‚СЏ С†СЊРѕРіРѕ РіРѕС‚РµР»СЋ");
         }
         return profile;
     }
@@ -256,41 +256,24 @@ public class ProfileService {
         if (hotelAccess.isAdmin() && requestedHotelId == null) return null;
         Long hotelId = hotelAccess.isAdmin() ? requestedHotelId : hotelAccess.currentHotelId();
         if (hotelId == null) {
-            throw new ForbiddenException("Профіль гостя має бути прив'язаний до готелю");
+            throw new ForbiddenException("РџСЂРѕС„С–Р»СЊ РіРѕСЃС‚СЏ РјР°С” Р±СѓС‚Рё РїСЂРёРІ'СЏР·Р°РЅРёР№ РґРѕ РіРѕС‚РµР»СЋ");
         }
         if (!hotelAccess.canAccessHotel(hotelId)) {
-            throw new ForbiddenException("Немає доступу до вибраного готелю");
+            throw new ForbiddenException("РќРµРјР°С” РґРѕСЃС‚СѓРїСѓ РґРѕ РІРёР±СЂР°РЅРѕРіРѕ РіРѕС‚РµР»СЋ");
         }
         return hotelRepository.findById(hotelId)
-                .orElseThrow(() -> new NotFoundException("Готель не знайдено"));
+                .orElseThrow(() -> new NotFoundException("Р“РѕС‚РµР»СЊ РЅРµ Р·РЅР°Р№РґРµРЅРѕ"));
     }
 
     private static final long MAX_PHOTO_BYTES = 5L * 1024 * 1024;
-    private static final Set<String> ALLOWED_PHOTO_TYPES = Set.of(
-            "image/jpeg", "image/png", "image/webp", "image/gif"
-    );
-
     public record ProfilePhotoData(byte[] content, String contentType) {}
 
     @Transactional
     public ProfileResponse uploadPhoto(Long id, MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new ValidationException("Файл фото не може бути порожнім");
-        }
-        if (file.getSize() > MAX_PHOTO_BYTES) {
-            throw new ValidationException("Розмір фото не повинен перевищувати 5 МБ");
-        }
-        String contentType = file.getContentType();
-        if (contentType == null || !ALLOWED_PHOTO_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
-            throw new ValidationException("Підтримуються лише зображення JPEG, PNG, WebP або GIF");
-        }
+        ProfilePhotoValidator.ValidatedPhoto validated = ProfilePhotoValidator.validate(file);
         ProfileEntity profile = findProfile(id);
-        try {
-            profile.setPhoto(file.getBytes());
-        } catch (IOException exception) {
-            throw new ValidationException("Не вдалося прочитати файл фото");
-        }
-        profile.setPhotoContentType(contentType);
+        profile.setPhoto(validated.bytes());
+        profile.setPhotoContentType(validated.contentType());
         return profileMapper.toResponse(profileRepository.save(profile));
     }
 
@@ -298,13 +281,14 @@ public class ProfileService {
         ProfileEntity profile = findProfile(id);
         byte[] photo = profile.getPhoto();
         if (photo == null || photo.length == 0) {
-            throw new NotFoundException("Фото гостя не знайдено");
+            throw new NotFoundException("Фото профілю не знайдено");
         }
         String contentType = profile.getPhotoContentType();
-        return new ProfilePhotoData(
-                photo,
-                contentType == null || contentType.isBlank() ? "image/jpeg" : contentType
-        );
+        String safeType = contentType == null || contentType.isBlank() ? "image/jpeg" : contentType.toLowerCase(Locale.ROOT);
+        if (!Set.of("image/jpeg", "image/png", "image/gif").contains(safeType)) {
+            safeType = "image/jpeg";
+        }
+        return new ProfilePhotoData(photo, safeType);
     }
 
     @Transactional

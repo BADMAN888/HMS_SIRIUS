@@ -4,6 +4,8 @@ import com.sirius.sirius.dto.ReservationIncludedBreakfastResponse;
 import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
+import com.sirius.sirius.exception.ForbiddenException;
+import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationIncludedBreakfastEntity;
 import com.sirius.sirius.store.entity.billing.ServiceComponentEntity;
@@ -35,6 +37,7 @@ public class ReservationIncludedBreakfastService {
     private final ReservationRepository reservationRepository;
     private final ServiceComponentRepository componentRepository;
     private final ReservationHistoryService historyService;
+    private final HotelAccessService hotelAccess;
 
     public void synchronize(ReservationEntity reservation) {
         LocalDate today = LocalDate.now(clock);
@@ -94,6 +97,9 @@ public class ReservationIncludedBreakfastService {
     public List<ReservationIncludedBreakfastResponse> getAll(
             Long reservationId
     ) {
+        if (!hotelAccess.canAccessReservation(reservationId)) {
+            throw new ForbiddenException("No access to reservation");
+        }
         reservationRepository.findById(reservationId)
                 .orElseThrow(() ->
                         new NotFoundException(
@@ -114,6 +120,9 @@ public class ReservationIncludedBreakfastService {
             Long breakfastId,
             Integer servedQuantity
     ) {
+        if (!hotelAccess.canAccessReservation(reservationId)) {
+            throw new ForbiddenException("No access to reservation");
+        }
         ReservationIncludedBreakfastEntity breakfast =
                 repository.findByIdAndReservationIdForUpdate(
                                 breakfastId,

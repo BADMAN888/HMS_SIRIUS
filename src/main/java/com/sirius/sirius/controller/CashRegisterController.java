@@ -19,7 +19,7 @@ import java.util.List;
 @RequestMapping("/api/cash-registers")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST')")
 public class CashRegisterController {
     private final CashRegisterService service;
 

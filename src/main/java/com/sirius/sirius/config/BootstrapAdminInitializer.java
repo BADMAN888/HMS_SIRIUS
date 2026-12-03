@@ -34,18 +34,34 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         boolean hasEmail = email != null && !email.isBlank();
         boolean hasPassword = password != null && !password.isBlank();
-        boolean hasAdmin = userRepository.existsByRole(Role.ADMIN);
+        String normalizedEmail = hasEmail ? email.trim().toLowerCase(Locale.ROOT) : null;
+
         if (!hasEmail && !hasPassword) {
-            if (!hasAdmin) {
+            if (!userRepository.existsByRole(Role.ADMIN)) {
                 log.warn("No administrator exists. Set APP_BOOTSTRAP_ADMIN_EMAIL and APP_BOOTSTRAP_ADMIN_PASSWORD to create one.");
             }
             return;
         }
-        if (!hasEmail || !hasPassword || password.length() < 12) {
-            throw new IllegalStateException("Bootstrap administrator requires an email and a password of at least 12 characters");
+        if (!hasEmail || !hasPassword) {
+            throw new IllegalStateException("Bootstrap administrator requires both email and password");
         }
-        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
-        if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) return;
+        if (password.length() < 12) {
+            throw new IllegalStateException("Bootstrap administrator requires a password of at least 12 characters");
+        }
+
+        if (userRepository.existsByRole(Role.ADMIN)) {
+            userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresentOrElse(existing -> {
+                if (existing.getRole() != Role.ADMIN) {
+                    throw new IllegalStateException("Bootstrap administrator email is already used by a non-admin account");
+                }
+                log.info("Bootstrap administrator already exists; skipping creation");
+            }, () -> log.warn("An administrator already exists; bootstrap administrator was not created"));
+            return;
+        }
+
+        userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresent(existing -> {
+            throw new IllegalStateException("Bootstrap administrator email is already used by an existing account");
+        });
 
         UserEntity admin = new UserEntity();
         admin.setFullName(normalizedEmail);
@@ -53,5 +69,6 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
         admin.setPassword(passwordEncoder.encode(password));
         admin.setRole(Role.ADMIN);
         userRepository.save(admin);
+        log.info("Bootstrap administrator created");
     }
 }

@@ -49,7 +49,7 @@ class BookingConfirmationEmailServiceTest {
                 "hotel@example.com", 2, 2);
         user = new UserEntity();
         user.setId(10L);
-        user.setRole(Role.USER);
+        user.setRole(Role.RECEPTIONIST);
         reservation = new ReservationEntity();
         reservation.setId(1L);
         reservation.setConfirmationNumber("CN-123");

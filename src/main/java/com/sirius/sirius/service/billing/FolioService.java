@@ -8,6 +8,7 @@ import com.sirius.sirius.dto.FolioResponse;
 import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.mappers.FolioMapper;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.billing.AccrualEntity;
@@ -152,6 +153,9 @@ public class FolioService {
 
     @Transactional(readOnly = true)
     public List<FolioResponse> getByReservationId(Long reservationId) {
+        if (!hotelAccess.canAccessReservation(reservationId)) {
+            throw new ForbiddenException("No access to reservation");
+        }
         if (!reservationRepository.existsById(reservationId)) {
             throw new NotFoundException(
                     "Reservation with id: " + reservationId + " not found"
@@ -166,6 +170,9 @@ public class FolioService {
 
     @Transactional(readOnly = true)
     public List<FolioResponse> getByHotelId(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) {
+            throw new ForbiddenException("No access to hotel");
+        }
         if (!hotelRepository.existsById(hotelId)) {
             throw new NotFoundException(
                     "Hotel with id: " + hotelId + " not found"
@@ -200,6 +207,9 @@ public class FolioService {
         List<AccrualEntity> accruals = new java.util.ArrayList<>();
 
         for (Long accrualId : uniqueIds) {
+            if (!hotelAccess.canAccessAccrual(accrualId)) {
+                throw new ForbiddenException("No access to accrual");
+            }
             AccrualEntity accrual = accrualRepository
                     .findByIdForUpdate(accrualId)
                     .orElseThrow(() -> new NotFoundException(
@@ -438,6 +448,9 @@ public class FolioService {
     }
 
     private FolioEntity findFolio(Long id) {
+        if (!hotelAccess.canAccessFolio(id)) {
+            throw new ForbiddenException("No access to folio");
+        }
         return folioRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(
                         "Folio with id: " + id + " not found"
@@ -445,6 +458,9 @@ public class FolioService {
     }
 
     private FolioEntity findFolioForUpdate(Long id) {
+        if (!hotelAccess.canAccessFolio(id)) {
+            throw new ForbiddenException("No access to folio");
+        }
         return folioRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NotFoundException(
                         "Folio with id: " + id + " not found"

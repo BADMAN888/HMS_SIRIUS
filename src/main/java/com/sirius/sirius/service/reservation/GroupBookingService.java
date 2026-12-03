@@ -235,12 +235,14 @@ public class GroupBookingService {
     public List<AdminUserResponse> getManagers(Long requestedHotelId) {
         Long hotelId = resolveHotel(requestedHotelId);
         List<UserEntity> users = hotelId == null ? new ArrayList<>()
-                : new ArrayList<>(userRepository.findAllByHotel_IdAndRoleNot(hotelId, Role.ADMIN));
+                : new ArrayList<>(userRepository.findAllByHotel_Id(hotelId));
         if (hotelAccess.isAdmin()) {
             users.addAll(userRepository.findAllByRole(Role.ADMIN));
         }
         return users.stream()
-                .map(u -> new AdminUserResponse(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getHotel() == null ? null : u.getHotel().getId()))
+                .filter(u -> u.getRole() != Role.HOUSEKEEPING && u.getRole() != Role.VIEWER)
+                .distinct()
+                .map(u -> new AdminUserResponse(u.getId(), u.getFullName(), u.getEmail(), u.getRole(), u.getHotel() == null ? null : u.getHotel().getId(), u.isEnabled(), u.getLastLoginAt()))
                 .toList();
     }
 
@@ -554,9 +556,19 @@ public class GroupBookingService {
         Set<FolioEntity> foliosToRecalculate = new HashSet<>();
         Set<FolioEntity> targetFolios = new HashSet<>();
 
+                Set<Long> groupReservationIds = group.getReservations().stream().map(ReservationEntity::getId).collect(Collectors.toSet());
+        Set<Long> groupFolioIds = folioRepository.findAllByGroupBookingId(groupId).stream().map(FolioEntity::getId).collect(Collectors.toSet());
         for (Long accrualId : request.accrualIds()) {
             AccrualEntity accrual = accrualRepository.findByIdForUpdate(accrualId)
-                    .orElseThrow(() -> new NotFoundException("Нарахування " + accrualId + " не знайдено"));
+                    .orElseThrow(() -> new NotFoundException("Accrual " + accrualId + " not found"));
+            boolean accrualInGroup = (accrual.getReservation() != null && groupReservationIds.contains(accrual.getReservation().getId()))
+                    || (accrual.getFolio() != null && groupFolioIds.contains(accrual.getFolio().getId()));
+            if (!hotelAccess.isAdmin() && !accrualInGroup) {
+                throw new ForbiddenException("No access to accrual");
+            }
+            if (accrual.getHotel() == null || !group.getHotel().getId().equals(accrual.getHotel().getId())) {
+                throw new ConflictException("Accrual belongs to another hotel");
+            }
 
             if (request.returnToGuest()) {
                 if (accrual.getFolio() != null) {

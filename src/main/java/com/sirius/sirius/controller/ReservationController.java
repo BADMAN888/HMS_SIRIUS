@@ -42,7 +42,7 @@ import java.util.List;
 @RequestMapping("/api/reservations")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST')")
 public class ReservationController {
 
     private final ReservationService reservationService;

@@ -171,7 +171,7 @@ public abstract class IntegrationTestBase {
         return id("""
                 insert into users (hotel_id, full_name, email, password, role, enabled,
                     failed_login_attempts)
-                values (?, 'Integration Hotel User', ?, ?, 'USER', true, 0) returning id
+                values (?, 'Integration Hotel User', ?, ?, 'RECEPTIONIST', true, 0) returning id
                 """, hotelId, email, passwordEncoder.encode(password));
     }
 

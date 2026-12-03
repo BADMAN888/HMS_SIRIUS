@@ -1,7 +1,9 @@
 package com.sirius.sirius.service.reservation;
 
 import com.sirius.sirius.dto.ReservationHistoryResponse;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.security.CurrentUser;
+import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationHistoryEntity;
@@ -24,6 +26,7 @@ public class ReservationHistoryService {
     private final ReservationHistoryRepository repository;
     private final Clock clock;
     private final CurrentUser currentUser;
+    private final HotelAccessService hotelAccess;
 
     public void record(ReservationEntity reservation, String action, String field, Object oldValue, Object newValue) {
         if (Objects.equals(oldValue, newValue)) return;
@@ -39,6 +42,9 @@ public class ReservationHistoryService {
 
     @Transactional(readOnly = true)
     public List<ReservationHistoryResponse> get(Long reservationId) {
+        if (!hotelAccess.canAccessReservation(reservationId)) {
+            throw new ForbiddenException("No access to reservation");
+        }
         return repository.findAllByReservation_IdOrderByChangedAtDescIdDesc(reservationId).stream()
                 .map(item -> new ReservationHistoryResponse(item.getId(), reservationId, item.getUserName(),
                         item.getAction(), item.getField(), item.getOldValue(), item.getNewValue(), item.getChangedAt()))

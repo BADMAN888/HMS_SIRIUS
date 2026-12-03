@@ -45,6 +45,11 @@ class BalanceAccountAuthorizationTest {
             return org.mockito.Mockito.mock(BalanceAccountService.class);
         }
 
+        @Bean(name = "hotelAccess")
+        com.sirius.sirius.security.HotelAccessService hotelAccess() {
+            return org.mockito.Mockito.mock(com.sirius.sirius.security.HotelAccessService.class);
+        }
+
         @Bean
         BalanceAccountController balanceAccountController(BalanceAccountService service) {
             return new BalanceAccountController(service);

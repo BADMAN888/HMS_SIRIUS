@@ -59,7 +59,7 @@ public class AuthService {
         user.setPassword(
                 passwordEncoder.encode(request.password())
         );
-        user.setRole(Role.USER);
+        user.setRole(Role.RECEPTIONIST);
 
         userRepository.save(user);
 
@@ -101,6 +101,7 @@ public class AuthService {
 
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
+        user.setLastLoginAt(now);
         userRepository.save(user);
 
         return createAuthResponse(user);

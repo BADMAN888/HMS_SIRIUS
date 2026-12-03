@@ -24,7 +24,7 @@ class PasswordPolicyTest {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
             AdminUserRequest request = new AdminUserRequest("Hotel User", "user@example.test",
-                    "я".repeat(37), 1L);
+                    "я".repeat(37), 1L, com.sirius.sirius.store.enums.Role.RECEPTIONIST);
             assertFalse(validator.validate(request).isEmpty());
         }
     }

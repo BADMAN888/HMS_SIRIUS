@@ -62,6 +62,44 @@ public class HotelAccessService {
         return user != null && user.getRole() == Role.ADMIN;
     }
 
+    public boolean isHotelAdmin() {
+        UserEntity user = currentUser.getOrNull();
+        return user != null && user.getRole() == Role.HOTEL_ADMIN;
+    }
+
+    public boolean isStaff() {
+        UserEntity user = currentUser.getOrNull();
+        return user != null && user.getRole() != null && user.getRole() != Role.VIEWER;
+    }
+
+    public boolean canManageUsers() {
+        return isAdmin() || isHotelAdmin();
+    }
+
+    public boolean canManageHotelSettings(Long hotelId) {
+        return canAccessHotel(hotelId) && (isAdmin() || isHotelAdmin() || isManager());
+    }
+
+    public boolean isManager() {
+        UserEntity user = currentUser.getOrNull();
+        return user != null && user.getRole() == Role.MANAGER;
+    }
+
+    public boolean isAccountant() {
+        UserEntity user = currentUser.getOrNull();
+        return user != null && user.getRole() == Role.ACCOUNTANT;
+    }
+
+    public boolean canAccessHousekeeping(Long hotelId) {
+        return canAccessHotel(hotelId) && isStaff();
+    }
+
+    public boolean canViewAudit(Long hotelId) {
+        if (isAdmin()) return true;
+        if (hotelId == null) return false;
+        return canAccessHotel(hotelId) && (isAdmin() || isHotelAdmin() || isManager());
+    }
+
     public boolean canAccessHotel(Long hotelId) {
         if (hotelId == null) return false;
         UserEntity user = currentUser.getOrNull();
@@ -72,6 +110,10 @@ public class HotelAccessService {
     public boolean hasAssignedHotel() {
         UserEntity user = currentUser.getOrNull();
         return user != null && (user.getRole() == Role.ADMIN || user.getHotel() != null);
+    }
+
+    public boolean canManageHotelUsers(Long hotelId) {
+        return canAccessHotel(hotelId) && canManageUsers();
     }
 
     public boolean canCreateReservation(ReservationRequest request) {

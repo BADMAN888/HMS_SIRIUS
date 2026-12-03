@@ -49,7 +49,7 @@ class HotelAccessServiceTest {
 
     @Test
     void hotelUserCanOnlyAccessTheAssignedHotel() {
-        authenticate(Role.USER, 41L);
+        authenticate(Role.RECEPTIONIST, 41L);
 
         assertTrue(service.canAccessHotel(41L));
         assertFalse(service.canAccessHotel(42L));
@@ -67,7 +67,7 @@ class HotelAccessServiceTest {
 
     @Test
     void reservationLookupIsConstrainedToTheAssignedHotel() {
-        authenticate(Role.USER, 41L);
+        authenticate(Role.RECEPTIONIST, 41L);
         when(reservations.existsByIdAndRoom_Hotel_Id(10L, 41L)).thenReturn(true);
 
         assertTrue(service.canAccessReservation(10L));
@@ -77,7 +77,7 @@ class HotelAccessServiceTest {
 
     @Test
     void unassignedUserCannotAccessAnyHotel() {
-        authenticate(Role.USER, null);
+        authenticate(Role.RECEPTIONIST, null);
 
         assertFalse(service.hasAssignedHotel());
         assertFalse(service.canAccessHotel(41L));

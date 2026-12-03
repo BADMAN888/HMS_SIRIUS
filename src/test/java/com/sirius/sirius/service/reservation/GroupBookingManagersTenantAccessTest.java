@@ -25,14 +25,14 @@ class GroupBookingManagersTenantAccessTest {
         UserRepository users = mock(UserRepository.class);
         when(access.isAdmin()).thenReturn(false);
         when(access.currentHotelId()).thenReturn(1L);
-        UserEntity manager = user(10L, "Hotel manager", Role.USER, 1L);
-        when(users.findAllByHotel_IdAndRoleNot(1L, Role.ADMIN)).thenReturn(List.of(manager));
+        UserEntity manager = user(10L, "Hotel manager", Role.RECEPTIONIST, 1L);
+        when(users.findAllByHotel_Id(1L)).thenReturn(List.of(manager));
         GroupBookingService service = service(access, users);
 
         var result = service.getManagers(null);
 
         assertEquals(List.of(10L), result.stream().map(user -> user.id()).toList());
-        verify(users).findAllByHotel_IdAndRoleNot(1L, Role.ADMIN);
+        verify(users).findAllByHotel_Id(1L);
         verify(users, never()).findAll();
         verify(users, never()).findAllByRole(Role.ADMIN);
     }
@@ -42,9 +42,9 @@ class GroupBookingManagersTenantAccessTest {
         HotelAccessService access = mock(HotelAccessService.class);
         UserRepository users = mock(UserRepository.class);
         when(access.isAdmin()).thenReturn(true);
-        UserEntity manager = user(10L, "Hotel manager", Role.USER, 1L);
+        UserEntity manager = user(10L, "Hotel manager", Role.RECEPTIONIST, 1L);
         UserEntity admin = user(11L, "Administrator", Role.ADMIN, null);
-        when(users.findAllByHotel_IdAndRoleNot(1L, Role.ADMIN)).thenReturn(List.of(manager));
+        when(users.findAllByHotel_Id(1L)).thenReturn(List.of(manager));
         when(users.findAllByRole(Role.ADMIN)).thenReturn(List.of(admin));
         GroupBookingService service = service(access, users);
 

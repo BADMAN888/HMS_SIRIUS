@@ -7,7 +7,9 @@ import com.sirius.sirius.dto.ReservationFinancialCorrectionResponse;
 import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.security.CurrentUser;
+import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.billing.AccrualEntity;
 import com.sirius.sirius.store.entity.billing.BalanceAccountEntity;
 import com.sirius.sirius.store.entity.billing.BalanceTransactionEntity;
@@ -54,6 +56,7 @@ public class ReservationFinancialCorrectionService {
 
     private final Clock clock;
     private final CurrentUser currentUser;
+    private final HotelAccessService hotelAccess;
 
     private record LockedPayment(
             PaymentEntity payment,
@@ -64,10 +67,11 @@ public class ReservationFinancialCorrectionService {
     public ReservationFinancialCorrectionResponse correct(
             ReservationFinancialCorrectionRequest request
     ) {
-        currentUser.requireAdmin(
-                "Authenticated user not found",
-                "Only administrators can perform financial corrections");
+        currentUser.get("Authenticated user not found");
         validateRequest(request);
+        if (!hotelAccess.canAccessAccrual(request.accrualId())) {
+            throw new ForbiddenException("Немає доступу до нарахування");
+        }
 
         AccrualEntity initialAccrual = findAccrual(request.accrualId());
 

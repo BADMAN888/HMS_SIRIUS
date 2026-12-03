@@ -3,8 +3,10 @@ package com.sirius.sirius.service.reservation;
 
 import com.sirius.sirius.dto.ReservationCommentRequest;
 import com.sirius.sirius.dto.ReservationCommentResponse;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.mappers.ReservationCommentMapper;
+import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.reservation.ReservationCommentEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.repository.ReservationCommentRepository;
@@ -27,6 +29,7 @@ public class ReservationCommentService {
     private final ReservationCommentMapper commentMapper;
     private final Clock clock;
     private final ReservationHistoryService historyService;
+    private final HotelAccessService hotelAccess;
 
     public List<ReservationCommentResponse> getAll(Long reservationId) {
         findReservation(reservationId);
@@ -72,6 +75,9 @@ public class ReservationCommentService {
     }
 
     private ReservationEntity findReservation(Long reservationId) {
+        if (!hotelAccess.canAccessReservation(reservationId)) {
+            throw new ForbiddenException("No access to reservation");
+        }
         return reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new NotFoundException(
                         "Reservation with id: " + reservationId + " not found"

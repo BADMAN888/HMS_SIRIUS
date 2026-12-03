@@ -18,7 +18,7 @@ import java.util.List;
 @RequestMapping("/api/guest-documents")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST')")
 public class GuestDocumentController {
 
     private final GuestDocumentService guestDocumentService;

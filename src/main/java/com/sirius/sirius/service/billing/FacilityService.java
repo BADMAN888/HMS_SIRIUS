@@ -2,6 +2,7 @@ package com.sirius.sirius.service.billing;
 
 import com.sirius.sirius.dto.FacilityRequest;
 import com.sirius.sirius.dto.FacilityResponse;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.mappers.FacilityMapper;
@@ -25,6 +26,7 @@ public class FacilityService {
     private final FacilityRepository facilityRepository;
     private final HotelRepository hotelRepository;
     private final FacilityMapper facilityMapper;
+    private final com.sirius.sirius.security.HotelAccessService hotelAccess;
 
     @Transactional
     public FacilityResponse create(FacilityRequest request) {
@@ -45,6 +47,7 @@ public class FacilityService {
     }
 
     public List<FacilityResponse> getAllByHotelId(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) throw new ForbiddenException("No access to hotel");
         ensureHotelExists(hotelId);
 
         return facilityRepository.findAllByHotelId(hotelId)
@@ -54,6 +57,7 @@ public class FacilityService {
     }
 
     public List<FacilityResponse> getActiveByHotelId(Long hotelId) {
+        if (!hotelAccess.canAccessHotel(hotelId)) throw new ForbiddenException("No access to hotel");
         ensureHotelExists(hotelId);
 
         return facilityRepository.findAllByHotelIdAndActiveTrue(hotelId)

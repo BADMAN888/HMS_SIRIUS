@@ -49,6 +49,9 @@ public class UserEntity {
     @Column(name = "password_changed_at")
     private Instant passwordChangedAt;
 
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role;

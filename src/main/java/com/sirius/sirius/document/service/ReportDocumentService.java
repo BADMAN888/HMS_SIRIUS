@@ -3,7 +3,9 @@ package com.sirius.sirius.document.service;
 import com.sirius.sirius.document.dto.GeneratedDocument;
 import com.sirius.sirius.document.dto.ReportDocumentRequest;
 import com.sirius.sirius.document.model.DocumentFormat;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.ValidationException;
+import com.sirius.sirius.security.HotelAccessService;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -42,13 +44,18 @@ public class ReportDocumentService {
     private static final Color BORDER = new Color(213, 224, 227);
 
     private final ResourceLoader resourceLoader;
+    private final HotelAccessService hotelAccess;
 
-    public ReportDocumentService(ResourceLoader resourceLoader) {
+    public ReportDocumentService(ResourceLoader resourceLoader, HotelAccessService hotelAccess) {
         this.resourceLoader = resourceLoader;
+        this.hotelAccess = hotelAccess;
     }
 
     public GeneratedDocument generate(ReportDocumentRequest request, DocumentFormat format) {
         validate(request);
+        if (request.hotelId() != null && !hotelAccess.canAccessHotel(request.hotelId())) {
+            throw new ForbiddenException("No access to hotel");
+        }
         byte[] bytes = switch (format) {
             case PDF -> generatePdf(request);
             case DOCX -> generateDocx(request);

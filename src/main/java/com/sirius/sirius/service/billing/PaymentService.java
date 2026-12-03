@@ -7,6 +7,7 @@ import com.sirius.sirius.dto.PaymentResponse;
 import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.mappers.PaymentMapper;
 import com.sirius.sirius.store.entity.billing.BalanceAccountEntity;
 import com.sirius.sirius.store.entity.billing.BalanceTransactionEntity;
@@ -50,6 +51,9 @@ public class PaymentService {
 
     public PaymentResponse create(PaymentRequest request) {
         validatePayment(request);
+        if (!hotelAccess.canAccessFolio(request.folioId())) {
+            throw new ForbiddenException("No access to folio");
+        }
         PaymentEntity repeated = idempotencyChecker.findPayment(request.idempotencyKey(), request.folioId(),
                 request.method(), request.amount());
         if (repeated != null) return paymentMapper.toResponse(repeated);
@@ -88,6 +92,9 @@ public class PaymentService {
             PaymentRefundRequest request
     ) {
         validateRefundRequest(request);
+        if (!hotelAccess.canAccessPayment(paymentId)) {
+            throw new ForbiddenException("No access to payment");
+        }
 
         PaymentEntity paymentReference = paymentRepository
                 .findById(paymentId)
@@ -207,6 +214,9 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public PaymentResponse getById(Long id) {
+        if (!hotelAccess.canAccessPayment(id)) {
+            throw new ForbiddenException("No access to payment");
+        }
         PaymentEntity payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(
                         "Payment with id: " + id + " not found"
@@ -228,6 +238,9 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public List<PaymentResponse> getByFolioId(Long folioId) {
+        if (!hotelAccess.canAccessFolio(folioId)) {
+            throw new ForbiddenException("No access to folio");
+        }
         if (!folioRepository.existsById(folioId)) {
             throw new NotFoundException(
                     "Folio with id: " + folioId + " not found"

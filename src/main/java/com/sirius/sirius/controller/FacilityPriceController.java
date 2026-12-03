@@ -21,7 +21,7 @@ import java.util.List;
 @RequestMapping("/api/facility-prices")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN')")
 public class FacilityPriceController {
 
     private final FacilityPriceService facilityPriceService;

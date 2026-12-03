@@ -59,6 +59,9 @@ public class GuestDocumentService {
                                 "Profile with id: " + profileId + " not found"
                         )
                 );
+        if (!hotelAccess.canAccessProfile(profileId)) {
+            throw new ForbiddenException("No access to guest profile");
+        }
         ensureProfileAccess(profile);
         validateDates(request);
         validateUniqueDocument(request, profile.getHotel() == null ? null : profile.getHotel().getId(), null);
@@ -109,6 +112,9 @@ public class GuestDocumentService {
     }
 
     private GuestDocumentEntity findDocument(Long id) {
+        if (!hotelAccess.canAccessGuestDocument(id)) {
+            throw new ForbiddenException("No access to guest document");
+        }
         return guestDocumentRepository.findById(id)
                 .orElseThrow(() ->
                         new NotFoundException(

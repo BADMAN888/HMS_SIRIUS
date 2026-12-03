@@ -24,7 +24,7 @@ import java.util.List;
 @RequestMapping("/api/folios")
 @RequiredArgsConstructor
 @Validated
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST')")
 public class FolioController {
 
     private final FolioService folioService;

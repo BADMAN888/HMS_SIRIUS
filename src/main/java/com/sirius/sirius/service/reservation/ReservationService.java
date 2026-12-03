@@ -9,6 +9,7 @@ import com.sirius.sirius.dto.ReservationResponse;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.exception.ValidationException;
+import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.mappers.ReservationMapper;
 import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
@@ -666,6 +667,9 @@ public class ReservationService {
     }
 
     private ReservationEntity findByIdForUpdate(Long id) {
+        if (!hotelAccess.canAccessReservation(id)) {
+            throw new ForbiddenException("No access to reservation");
+        }
         return reservationRepository.findByIdForUpdate(id)
                 .orElseThrow(() ->
                         new NotFoundException(
@@ -675,6 +679,9 @@ public class ReservationService {
     }
 
     private ReservationEntity findById(Long id) {
+        if (!hotelAccess.canAccessReservation(id)) {
+            throw new ForbiddenException("No access to reservation");
+        }
         return reservationRepository.findById(id)
                 .orElseThrow(() ->
                         new NotFoundException(
