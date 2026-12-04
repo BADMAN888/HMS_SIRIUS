@@ -9,12 +9,18 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface AccrualRepository extends JpaRepository<AccrualEntity, Long> {
 
     List<AccrualEntity> findAllByFolioId(Long folioId);
 
     List<AccrualEntity> findAllByHotelId(Long hotelId);
+
+    Page<AccrualEntity> findAllByHotelId(Long hotelId, Pageable pageable);
+
+    List<AccrualEntity> findAllByHotelIdAndIdempotencyKeyOrderByIdAsc(Long hotelId, String idempotencyKey);
     List<AccrualEntity> findAllByRecipientId(Long recipientId);
 
     boolean existsByIdAndHotelId(Long id, Long hotelId);

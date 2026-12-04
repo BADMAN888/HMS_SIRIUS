@@ -3,6 +3,7 @@ package com.sirius.sirius.config;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.UserRepository;
+import com.sirius.sirius.util.PostgresAdvisoryLock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -22,6 +23,7 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PostgresAdvisoryLock advisoryLock;
 
     @Value("${app.bootstrap-admin.email:}")
     private String email;
@@ -48,6 +50,8 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
         if (password.length() < 12) {
             throw new IllegalStateException("Bootstrap administrator requires a password of at least 12 characters");
         }
+
+        advisoryLock.lock("bootstrap-initial-admin");
 
         if (userRepository.existsByRole(Role.ADMIN)) {
             userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresentOrElse(existing -> {

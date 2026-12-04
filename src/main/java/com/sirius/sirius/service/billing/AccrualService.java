@@ -26,6 +26,8 @@ import com.sirius.sirius.security.HotelAccessService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -48,6 +50,7 @@ public class AccrualService {
     private final AccrualMapper accrualMapper;
     private final HotelAccessService hotelAccess;
     private final Clock clock;
+    private final AccrualIdempotencyService idempotencyService;
 
     public AccrualResponse getById(Long id) {
         if (!hotelAccess.canAccessAccrual(id)) {
@@ -56,14 +59,12 @@ public class AccrualService {
         return accrualMapper.toResponse(getAccrual(id));
     }
 
-    public List<AccrualResponse> getAll() {
+    public Page<AccrualResponse> getAll(Pageable pageable) {
         Long hotelId = hotelAccess.currentHotelId();
-        List<AccrualEntity> accruals = hotelAccess.isAdmin()
-                ? accrualRepository.findAll()
-                : hotelId == null ? List.of() : accrualRepository.findAllByHotelId(hotelId);
-        return accruals.stream()
-                .map(accrualMapper::toResponse)
-                .toList();
+        Page<AccrualEntity> accruals = hotelAccess.isAdmin()
+                ? accrualRepository.findAll(pageable)
+                : hotelId == null ? Page.empty(pageable) : accrualRepository.findAllByHotelId(hotelId, pageable);
+        return accruals.map(accrualMapper::toResponse);
     }
 
     public List<AccrualResponse> getByFolioId(Long folioId) {
@@ -83,6 +84,18 @@ public class AccrualService {
         validateCreateRequest(request);
 
         FacilityEntity facility = getFacility(request.facilityId());
+        HotelEntity hotel = facility.getHotel();
+        String requestHash = AccrualIdempotencyService.fingerprint(
+                "single", request.facilityId(), request.reservationId(), request.recipientId(),
+                request.folioId(), request.serviceDate(), request.quantity());
+        List<AccrualEntity> repeated = idempotencyService.findExisting(
+                hotel.getId(), request.idempotencyKey(), requestHash);
+        if (repeated != null) {
+            if (repeated.size() != 1) {
+                throw new ConflictException("Idempotency key belongs to a different accrual operation");
+            }
+            return accrualMapper.toResponse(repeated.getFirst());
+        }
 
         if (!serviceComponentRepository
                 .findAllByParentFacilityIdAndActiveTrueOrderBySortOrderAscIdAsc(facility.getId())
@@ -113,8 +126,6 @@ public class AccrualService {
         if (reservation == null && folio != null) {
             reservation = folio.getReservation();
         }
-
-        HotelEntity hotel = facility.getHotel();
 
         validateReservationHotel(reservation, hotel);
         validateFolioCompatibility(folio, hotel, reservation);
@@ -147,6 +158,8 @@ public class AccrualService {
                 .amount(amount)
                 .serviceDate(request.serviceDate())
                 .accruedAt(LocalDateTime.now(clock))
+                .idempotencyKey(request.idempotencyKey())
+                .idempotencyHash(requestHash)
                 .build();
 
         AccrualEntity savedAccrual = accrualRepository.save(accrual);
@@ -257,6 +270,8 @@ public class AccrualService {
                     "Послуга повинна бути вказана"
             );
         }
+
+        AccrualIdempotencyService.validateKey(request.idempotencyKey());
     }
 
     private AccrualEntity getAccrual(Long id) {

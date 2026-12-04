@@ -3,6 +3,7 @@ package com.sirius.sirius.config;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.UserRepository;
+import com.sirius.sirius.util.PostgresAdvisoryLock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,12 +28,14 @@ class BootstrapAdminInitializerTest {
     private UserRepository userRepository;
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private PostgresAdvisoryLock advisoryLock;
 
     private BootstrapAdminInitializer initializer;
 
     @BeforeEach
     void setUp() {
-        initializer = new BootstrapAdminInitializer(userRepository, passwordEncoder);
+        initializer = new BootstrapAdminInitializer(userRepository, passwordEncoder, advisoryLock);
     }
 
     @Test
@@ -135,6 +138,22 @@ class BootstrapAdminInitializerTest {
         assertThat(saved.getFullName()).isEqualTo("admin@test.local");
         assertThat(saved.getPassword()).isEqualTo("ENC");
         assertThat(saved.getRole()).isEqualTo(Role.ADMIN);
+        verify(advisoryLock).lock("bootstrap-initial-admin");
+    }
+
+    @Test
+    void acquiresCrossInstanceLockBeforeCheckingAdminState() {
+        ReflectionTestUtils.setField(initializer, "email", "admin@test.local");
+        ReflectionTestUtils.setField(initializer, "password", "long-enough-password");
+        when(userRepository.existsByRole(Role.ADMIN)).thenReturn(true);
+        when(userRepository.findByEmailIgnoreCase("admin@test.local")).thenReturn(Optional.empty());
+
+        initializer.run(new DefaultApplicationArguments());
+
+        var order = inOrder(advisoryLock, userRepository);
+        order.verify(advisoryLock).lock("bootstrap-initial-admin");
+        order.verify(userRepository).existsByRole(Role.ADMIN);
+        verify(userRepository, never()).save(any());
     }
 
     @Test

@@ -23,6 +23,8 @@ import com.sirius.sirius.security.HotelAccessService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -129,15 +131,13 @@ public class ReservationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ReservationResponse> getAll() {
-        List<ReservationEntity> reservations = hotelAccess.isAdmin()
-                ? reservationRepository.findAll()
-                : hotelAccess.currentHotelId() == null ? List.of()
-                : reservationRepository.findAllByRoom_Hotel_Id(hotelAccess.currentHotelId());
-        return reservations
-                .stream()
-                .map(reservationMapper::toResponse)
-                .toList();
+    public Page<ReservationResponse> getAll(Pageable pageable) {
+        Long hotelId = hotelAccess.currentHotelId();
+        Page<ReservationEntity> reservations = hotelAccess.isAdmin()
+                ? reservationRepository.findAll(pageable)
+                : hotelId == null ? Page.empty(pageable)
+                : reservationRepository.findAllByRoom_Hotel_Id(hotelId, pageable);
+        return reservations.map(reservationMapper::toResponse);
     }
 
     public ReservationResponse update(
@@ -624,14 +624,13 @@ public class ReservationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ReservationResponse> getByStatus(
-            ReservationStatus status
-    ) {
-        return reservationRepository.findByStatus(status)
-                .stream()
-                .filter(reservation -> hotelAccess.canAccessHotel(reservation.getRoom().getHotel().getId()))
-                .map(reservationMapper::toResponse)
-                .toList();
+    public Page<ReservationResponse> getByStatus(ReservationStatus status, Pageable pageable) {
+        Long hotelId = hotelAccess.currentHotelId();
+        Page<ReservationEntity> reservations = hotelAccess.isAdmin()
+                ? reservationRepository.findByStatus(status, pageable)
+                : hotelId == null ? Page.empty(pageable)
+                : reservationRepository.findByStatusAndRoom_Hotel_Id(status, hotelId, pageable);
+        return reservations.map(reservationMapper::toResponse);
     }
 
     private RoomEntity lockRooms(

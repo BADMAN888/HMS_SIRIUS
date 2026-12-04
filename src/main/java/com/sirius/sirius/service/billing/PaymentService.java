@@ -26,6 +26,8 @@ import com.sirius.sirius.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -226,14 +228,12 @@ public class PaymentService {
     }
 
     @Transactional(readOnly = true)
-    public List<PaymentResponse> getAll() {
+    public Page<PaymentResponse> getAll(Pageable pageable) {
         Long hotelId = hotelAccess.currentHotelId();
-        List<PaymentEntity> payments = hotelAccess.isAdmin()
-                ? paymentRepository.findAll()
-                : hotelId == null ? List.of() : paymentRepository.findAllByFolio_Hotel_Id(hotelId);
-        return payments.stream()
-                .map(paymentMapper::toResponse)
-                .toList();
+        Page<PaymentEntity> payments = hotelAccess.isAdmin()
+                ? paymentRepository.findAll(pageable)
+                : hotelId == null ? Page.empty(pageable) : paymentRepository.findAllByFolio_Hotel_Id(hotelId, pageable);
+        return payments.map(paymentMapper::toResponse);
     }
 
     @Transactional(readOnly = true)

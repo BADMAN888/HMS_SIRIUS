@@ -22,6 +22,8 @@ import com.sirius.sirius.store.repository.PaymentRepository;
 import com.sirius.sirius.store.repository.BalanceAccountRepository;
 import com.sirius.sirius.store.repository.GuestDocumentRepository;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import java.time.LocalDate;
 import java.util.Locale;
@@ -169,14 +171,12 @@ public class ProfileService {
         return profileMapper.toResponse(profile);
     }
 
-    public List<ProfileResponse> getAll() {
+    public Page<ProfileResponse> getAll(Pageable pageable) {
         Long hotelId = hotelAccess.currentHotelId();
-        List<ProfileEntity> profiles = hotelAccess.isAdmin()
-                ? profileRepository.findAllWithGuestDocuments()
-                : hotelId == null ? List.of() : profileRepository.findAllByHotel_Id(hotelId);
-        return profiles.stream()
-                .map(profileMapper::toResponse)
-                .toList();
+        Page<ProfileEntity> profiles = hotelAccess.isAdmin()
+                ? profileRepository.findAll(pageable)
+                : hotelId == null ? Page.empty(pageable) : profileRepository.findByHotel_Id(hotelId, pageable);
+        return profiles.map(profileMapper::toResponse);
     }
 
     public List<ProfileResponse> getAllBlacklistedOrVip() {

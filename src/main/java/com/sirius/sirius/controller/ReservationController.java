@@ -14,6 +14,7 @@ import com.sirius.sirius.dto.ReservationGuestsRequest;
 import com.sirius.sirius.dto.ReservationResponse;
 import com.sirius.sirius.dto.ReservationHistoryResponse;
 import com.sirius.sirius.service.reservation.ReservationHistoryService;
+import com.sirius.sirius.web.ApiPagination;
 import com.sirius.sirius.service.reservation.ReservationCommentService;
 import com.sirius.sirius.service.reservation.ReservationIncludedBreakfastService;
 import com.sirius.sirius.service.reservation.ReservationLifecycleService;
@@ -146,20 +147,25 @@ public class ReservationController {
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")
     @GetMapping
-    public ResponseEntity<List<ReservationResponse>> getAll() {
-        return ResponseEntity.ok(
-                reservationService.getAll()
-        );
+    public ResponseEntity<List<ReservationResponse>> getAll(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size
+    ) {
+        var result = reservationService.getAll(ApiPagination.request(page, size));
+        return ResponseEntity.ok().header("X-Total-Count", Long.toString(result.getTotalElements()))
+                .body(result.getContent());
     }
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")
     @GetMapping("/status/{status}")
     public ResponseEntity<List<ReservationResponse>> getByStatus(
-            @PathVariable ReservationStatus status
+            @PathVariable ReservationStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size
     ) {
-        return ResponseEntity.ok(
-                reservationService.getByStatus(status)
-        );
+        var result = reservationService.getByStatus(status, ApiPagination.request(page, size));
+        return ResponseEntity.ok().header("X-Total-Count", Long.toString(result.getTotalElements()))
+                .body(result.getContent());
     }
 
     @PreAuthorize("@hotelAccess.canUpdateReservation(#p0, #p1)")

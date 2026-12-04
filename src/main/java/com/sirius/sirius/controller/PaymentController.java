@@ -15,6 +15,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import com.sirius.sirius.web.ApiPagination;
 
 @RestController
 @RequestMapping("/api/payments")
@@ -37,8 +38,13 @@ public class PaymentController {
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")
     @GetMapping
-    public ResponseEntity<List<PaymentResponse>> getAll() {
-        return ResponseEntity.ok(paymentService.getAll());
+    public ResponseEntity<List<PaymentResponse>> getAll(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size
+    ) {
+        var result = paymentService.getAll(ApiPagination.request(page, size));
+        return ResponseEntity.ok().header("X-Total-Count", Long.toString(result.getTotalElements()))
+                .body(result.getContent());
     }
 
     @PreAuthorize("@hotelAccess.canAccessPayment(#p0)")

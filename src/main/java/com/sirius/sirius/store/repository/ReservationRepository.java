@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Collection;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface ReservationRepository
         extends JpaRepository<ReservationEntity, Long> {
@@ -30,11 +32,21 @@ public interface ReservationRepository
 
     List<ReservationEntity> findAllByRoom_Hotel_Id(Long hotelId);
 
+    Page<ReservationEntity> findAllByRoom_Hotel_Id(Long hotelId, Pageable pageable);
+
     List<ReservationEntity> findAllByGroupBooking_IdIn(Collection<Long> groupIds);
 
     List<ReservationEntity> findByRoomId(Long roomId);
 
     List<ReservationEntity> findByStatus(ReservationStatus status);
+
+    Page<ReservationEntity> findByStatus(ReservationStatus status, Pageable pageable);
+
+    Page<ReservationEntity> findByStatusAndRoom_Hotel_Id(
+            ReservationStatus status,
+            Long hotelId,
+            Pageable pageable
+    );
 
     @Query("""
             select case when count(r) > 0 then true else false end

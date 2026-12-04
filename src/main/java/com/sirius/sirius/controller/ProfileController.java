@@ -10,6 +10,7 @@ import com.sirius.sirius.dto.SimilarProfilePairResponse;
 import com.sirius.sirius.store.enums.Nationality;
 import java.time.LocalDate;
 import com.sirius.sirius.service.profile.ProfileService;
+import com.sirius.sirius.web.ApiPagination;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
@@ -41,8 +42,13 @@ public class ProfileController {
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")
     @GetMapping
-    public ResponseEntity<List<ProfileResponse>> getAll() {
-        return ResponseEntity.ok(profileService.getAll());
+    public ResponseEntity<List<ProfileResponse>> getAll(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size
+    ) {
+        var result = profileService.getAll(ApiPagination.request(page, size));
+        return ResponseEntity.ok().header("X-Total-Count", Long.toString(result.getTotalElements()))
+                .body(result.getContent());
     }
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")

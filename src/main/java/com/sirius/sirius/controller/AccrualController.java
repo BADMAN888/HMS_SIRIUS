@@ -16,6 +16,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import com.sirius.sirius.web.ApiPagination;
 
 @RestController
 @RequestMapping("/api/accruals")
@@ -48,8 +49,13 @@ public class AccrualController {
 
     @PreAuthorize("@hotelAccess.hasAssignedHotel()")
     @GetMapping
-    public ResponseEntity<List<AccrualResponse>> getAll() {
-        return ResponseEntity.ok(accrualService.getAll());
+    public ResponseEntity<List<AccrualResponse>> getAll(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size
+    ) {
+        var result = accrualService.getAll(ApiPagination.request(page, size));
+        return ResponseEntity.ok().header("X-Total-Count", Long.toString(result.getTotalElements()))
+                .body(result.getContent());
     }
 
     @PreAuthorize("@hotelAccess.canAccessAccrual(#p0)")

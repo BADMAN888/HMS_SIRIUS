@@ -101,6 +101,12 @@ public class AccrualEntity {
     @Builder.Default
     AccrualSource source = AccrualSource.MANUAL;
 
+    @Column(name = "idempotency_key", length = 64)
+    String idempotencyKey;
+
+    @Column(name = "idempotency_hash", length = 64)
+    String idempotencyHash;
+
     @PrePersist
     void prePersist() {
         if (accruedAt == null) {

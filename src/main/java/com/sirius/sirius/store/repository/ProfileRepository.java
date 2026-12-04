@@ -52,6 +52,8 @@ public interface ProfileRepository extends JpaRepository<ProfileEntity, Long> {
     @EntityGraph(attributePaths = "guestDocuments")
     List<ProfileEntity> findAllByHotel_Id(Long hotelId);
 
+    Page<ProfileEntity> findByHotel_Id(Long hotelId, Pageable pageable);
+
     boolean existsByIdAndHotelId(Long id, Long hotelId);
 
     @EntityGraph(attributePaths = "guestDocuments")

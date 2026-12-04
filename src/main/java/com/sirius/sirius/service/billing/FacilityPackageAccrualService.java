@@ -51,14 +51,24 @@ public class FacilityPackageAccrualService {
     private final FacilityPriceService facilityPriceService;
     private final AccrualMapper accrualMapper;
     private final Clock clock;
+    private final AccrualIdempotencyService idempotencyService;
 
     public List<AccrualResponse> create(PackageAccrualRequest request) {
         if (request == null || request.serviceDate() == null || request.quantity() == null
                 || request.quantity().signum() <= 0) {
             throw new ValidationException("Потрібно вказати дату, послугу та додатну кількість пакета");
         }
+        AccrualIdempotencyService.validateKey(request.idempotencyKey());
         FacilityEntity packageFacility = facilityRepository.findById(request.facilityId())
                 .orElseThrow(() -> new NotFoundException("Пакет послуг не знайдено"));
+        Long hotelId = packageFacility.getHotel().getId();
+        String requestHash = AccrualIdempotencyService.fingerprint(
+                "package", request.facilityId(), request.reservationId(), request.recipientId(),
+                request.folioId(), request.serviceDate(), request.quantity(), request.guestCount());
+        List<AccrualEntity> repeated = idempotencyService.findExisting(
+                hotelId, request.idempotencyKey(), requestHash);
+        if (repeated != null) return repeated.stream().map(accrualMapper::toResponse).toList();
+
         if (!packageFacility.isActive()) throw new ConflictException("Пакет послуг неактивний");
         List<ServiceComponentEntity> roots = componentRepository
                 .findAllByParentFacilityIdAndActiveTrueOrderBySortOrderAscIdAsc(packageFacility.getId());
@@ -74,7 +84,6 @@ public class FacilityPackageAccrualService {
         if (folio != null && folio.getStatus() != FolioStatus.OPEN) {
             throw new ConflictException("До закритого Folio неможливо додати нарахування");
         }
-        Long hotelId = packageFacility.getHotel().getId();
         if (reservation != null && !reservation.getRoom().getHotel().getId().equals(hotelId)) {
             throw new ValidationException("Пакет і бронювання належать до різних готелів");
         }
@@ -105,6 +114,10 @@ public class FacilityPackageAccrualService {
                     new HashSet<>(), accruedAt, rows, childrenByFacility);
         }
         if (rows.isEmpty()) throw new ValidationException("Пакет не містить оплачуваних складових");
+        rows.forEach(row -> {
+            row.setIdempotencyKey(request.idempotencyKey());
+            row.setIdempotencyHash(requestHash);
+        });
         List<AccrualEntity> saved = accrualRepository.saveAll(rows);
         if (folio != null) {
             for (AccrualEntity accrual : saved) {

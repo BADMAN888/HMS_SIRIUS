@@ -10,6 +10,8 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface PaymentRepository extends JpaRepository<PaymentEntity, Long> {
 
@@ -17,6 +19,8 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, Long> {
 
     List<PaymentEntity> findAllByFolioId(Long folioId);
     List<PaymentEntity> findAllByFolio_Hotel_Id(Long hotelId);
+
+    Page<PaymentEntity> findAllByFolio_Hotel_Id(Long hotelId, Pageable pageable);
     List<PaymentEntity> findAllByPayerId(Long payerId);
 
     boolean existsByIdAndFolio_Hotel_Id(Long id, Long hotelId);

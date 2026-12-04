@@ -3,6 +3,8 @@ package com.sirius.sirius.dto;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,6 +29,8 @@ public record AccrualRequest(
 
         @NotNull
         @Positive
-        BigDecimal quantity
+        BigDecimal quantity,
+
+        @NotBlank @Size(max = 64) String idempotencyKey
 ) {
 }

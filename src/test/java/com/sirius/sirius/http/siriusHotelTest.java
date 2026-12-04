@@ -429,10 +429,18 @@ public class siriusHotelTest extends IntegrationTestBase {
                     .andExpect(status().isOk());
         }
 
-        AccrualRequest accrualReq = new AccrualRequest(breakfastFacilityId, reservation1Id, profile1Id, folioId, d1, BigDecimal.ONE);
+        AccrualRequest accrualReq = new AccrualRequest(breakfastFacilityId, reservation1Id, profile1Id, folioId, d1, BigDecimal.ONE, "accrual-" + run);
         accrualId = id(mvc.perform(post("/api/accruals").header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON).content(json(accrualReq)))
                 .andExpect(status().isCreated()).andReturn());
+        assertThat(id(mvc.perform(post("/api/accruals").header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(accrualReq)))
+                .andExpect(status().isCreated()).andReturn())).isEqualTo(accrualId);
+        mvc.perform(post("/api/accruals").header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new AccrualRequest(
+                                breakfastFacilityId, reservation1Id, profile1Id, folioId, d1,
+                                new BigDecimal("2"), accrualReq.idempotencyKey()))))
+                .andExpect(status().isConflict());
         mvc.perform(get("/api/accruals/{id}", accrualId).header("Authorization", auth(adminToken))).andExpect(status().isOk());
         mvc.perform(get("/api/accruals/folio/{id}", folioId).header("Authorization", auth(adminToken))).andExpect(status().isOk());
 
