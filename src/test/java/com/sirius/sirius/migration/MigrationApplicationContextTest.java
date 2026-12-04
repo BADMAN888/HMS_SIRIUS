@@ -128,11 +128,11 @@ class MigrationApplicationContextTest {
         assertThat(flyway.info().all())
                 .filteredOn(info -> info.getVersion() != null)
                 .extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18");
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from " + schema + ".flyway_schema_history where success = true", Integer.class))
-                .isEqualTo(16);
+                .isEqualTo(18);
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from pg_constraint c "
                         + "join pg_class t on t.oid = c.conrelid "

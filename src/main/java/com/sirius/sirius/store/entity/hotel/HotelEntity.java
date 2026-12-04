@@ -20,6 +20,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,6 +68,27 @@ public class HotelEntity {
 
     @Column(name = "late_check_out_time")
     LocalTime lateCheckOutTime;
+
+    @Column(name = "early_check_in_fee_percent", nullable = false, precision = 5, scale = 2)
+    BigDecimal earlyCheckInFeePercent = new BigDecimal("50.00");
+
+    @Column(name = "late_check_out_fee_percent", nullable = false, precision = 5, scale = 2)
+    BigDecimal lateCheckOutFeePercent = new BigDecimal("50.00");
+
+    @Column(name = "child_free_max_age", nullable = false)
+    Integer childFreeMaxAge = 6;
+
+    @Column(name = "child_max_age", nullable = false)
+    Integer childMaxAge = 14;
+
+    @Column(name = "vat_percent", nullable = false, precision = 5, scale = 2)
+    BigDecimal vatPercent = BigDecimal.ZERO;
+
+    @Column(name = "tourist_tax_resident_rate", nullable = false, precision = 10, scale = 2)
+    BigDecimal touristTaxResidentRate = BigDecimal.ZERO;
+
+    @Column(name = "tourist_tax_non_resident_rate", nullable = false, precision = 10, scale = 2)
+    BigDecimal touristTaxNonResidentRate = BigDecimal.ZERO;
 
     @OneToMany(mappedBy = "hotel")
     List<RoomEntity> rooms = new ArrayList<>();

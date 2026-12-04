@@ -25,6 +25,9 @@ public class RoomEntity {
     @Column(name = "floor", nullable = false)
     Integer floor;
 
+    @Column(name = "building", length = 50)
+    String building;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     RoomStatus status;

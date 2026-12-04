@@ -17,6 +17,8 @@ import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(name = "room_categories")
 @Getter
@@ -38,6 +40,21 @@ public class RoomCategoryEntity {
 
     @Column(name = "count_of_beds")
     int countOfBeds;
+
+    @Column(name = "area_sqm", precision = 6, scale = 2)
+    BigDecimal areaSqm;
+
+    @Column(name = "max_adults", nullable = false)
+    int maxAdults = 2;
+
+    @Column(name = "max_children", nullable = false)
+    int maxChildren = 1;
+
+    @Column(name = "bed_type", length = 50)
+    String bedType;
+
+    @Column(name = "amenities", length = 500)
+    String amenities;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "hotel_id", nullable = false)

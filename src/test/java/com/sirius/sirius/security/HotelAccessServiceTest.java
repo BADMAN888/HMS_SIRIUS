@@ -41,6 +41,7 @@ class HotelAccessServiceTest {
                 mock(GuestDocumentRepository.class),
                 groupBookings = mock(GroupBookingRepository.class),
                 mock(RoomUnavailabilityRepository.class),
+                mock(PriceListRepository.class),
                 new CurrentUser()
         );
     }

@@ -1,4 +1,3 @@
-
 package com.sirius.sirius.dto;
 
 import com.sirius.sirius.store.enums.RoomStatus;
@@ -29,6 +28,19 @@ public record RoomRequest(
 
         @NotNull
         @Positive
-        Long categoryId
+        Long categoryId,
+
+        @Size(max = 50)
+        String building
 ) {
+    public RoomRequest(
+            String roomNumber,
+            Integer floor,
+            RoomStatus status,
+            RoomView roomView,
+            Long hotelId,
+            Long categoryId
+    ) {
+        this(roomNumber, floor, status, roomView, hotelId, categoryId, null);
+    }
 }

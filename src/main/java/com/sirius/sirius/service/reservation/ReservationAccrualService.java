@@ -10,6 +10,9 @@ import com.sirius.sirius.service.billing.FacilityPriceService;
 import com.sirius.sirius.service.billing.PriceService;
 import com.sirius.sirius.store.entity.billing.AccrualEntity;
 import com.sirius.sirius.store.entity.billing.FacilityEntity;
+import com.sirius.sirius.store.entity.billing.PriceListEntity;
+import com.sirius.sirius.store.entity.billing.PriceListItemEntity;
+import com.sirius.sirius.store.entity.billing.RatePriceListEntity;
 import com.sirius.sirius.store.entity.billing.ServiceComponentEntity;
 import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
@@ -21,10 +24,12 @@ import com.sirius.sirius.store.enums.FacilityType;
 import com.sirius.sirius.store.enums.TaxStatus;
 import com.sirius.sirius.store.repository.AccrualRepository;
 import com.sirius.sirius.store.repository.FacilityRepository;
+import com.sirius.sirius.store.repository.PriceListItemRepository;
+import com.sirius.sirius.store.repository.RatePriceListRepository;
 import com.sirius.sirius.store.repository.ReservationRepository;
 import com.sirius.sirius.store.repository.ServiceComponentRepository;
 import com.sirius.sirius.store.repository.RateRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,10 +44,10 @@ import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
-@RequiredArgsConstructor
 @Transactional
 public class ReservationAccrualService {
 
@@ -57,6 +62,57 @@ public class ReservationAccrualService {
     private final ServiceComponentRepository serviceComponentRepository;
     private final RateRepository rateRepository;
     private final Clock clock;
+    private final RatePriceListRepository ratePriceListRepository;
+    private final PriceListItemRepository priceListItemRepository;
+
+    public ReservationAccrualService(
+            ReservationRepository reservationRepository,
+            AccrualRepository accrualRepository,
+            FacilityRepository facilityRepository,
+            PriceService priceService,
+            FacilityPriceService facilityPriceService,
+            ServiceComponentRepository serviceComponentRepository,
+            RateRepository rateRepository,
+            Clock clock
+    ) {
+        this(
+                reservationRepository,
+                accrualRepository,
+                facilityRepository,
+                priceService,
+                facilityPriceService,
+                serviceComponentRepository,
+                rateRepository,
+                clock,
+                null,
+                null
+        );
+    }
+
+    @Autowired
+    public ReservationAccrualService(
+            ReservationRepository reservationRepository,
+            AccrualRepository accrualRepository,
+            FacilityRepository facilityRepository,
+            PriceService priceService,
+            FacilityPriceService facilityPriceService,
+            ServiceComponentRepository serviceComponentRepository,
+            RateRepository rateRepository,
+            Clock clock,
+            RatePriceListRepository ratePriceListRepository,
+            PriceListItemRepository priceListItemRepository
+    ) {
+        this.reservationRepository = reservationRepository;
+        this.accrualRepository = accrualRepository;
+        this.facilityRepository = facilityRepository;
+        this.priceService = priceService;
+        this.facilityPriceService = facilityPriceService;
+        this.serviceComponentRepository = serviceComponentRepository;
+        this.rateRepository = rateRepository;
+        this.clock = clock;
+        this.ratePriceListRepository = ratePriceListRepository;
+        this.priceListItemRepository = priceListItemRepository;
+    }
 
     @Transactional(readOnly = true)
     public RateQuoteResponse quote(
@@ -398,7 +454,11 @@ public class ReservationAccrualService {
             if (packageQuantity.signum() <= 0) {
                 return;
             }
-            BigDecimal unitPrice = componentPrice(reservation, component, date);
+            Optional<BigDecimal> unitPriceOpt = resolveComponentPrice(reservation, component, date);
+            if (unitPriceOpt.isEmpty()) {
+                return;
+            }
+            BigDecimal unitPrice = unitPriceOpt.get();
             BigDecimal quantity = packageQuantity.setScale(3, RoundingMode.HALF_UP);
             BigDecimal amount = unitPrice.multiply(quantity).setScale(2, RoundingMode.HALF_UP);
             accruals.add(AccrualEntity.builder()
@@ -437,6 +497,29 @@ public class ReservationAccrualService {
             case PER_GUEST_PER_NIGHT -> multiplier.multiply(BigDecimal.valueOf(guests));
             case PARENT_MULTIPLIER -> multiplier.multiply(parentQuantity);
         };
+    }
+
+    private Optional<BigDecimal> resolveComponentPrice(
+            ReservationEntity reservation,
+            ServiceComponentEntity component,
+            LocalDate date
+    ) {
+        if (ratePriceListRepository != null && priceListItemRepository != null) {
+            Optional<RatePriceListEntity> activeOpt = com.sirius.sirius.service.billing.PriceListService.pickBestAssignment(
+                    ratePriceListRepository.findApplicablePriceLists(reservation.getRate().getId(), date), date
+            );
+            if (activeOpt.isPresent()) {
+                PriceListEntity priceList = activeOpt.get().getPriceList();
+                return switch (component.getPriceSource()) {
+                    case RATE_PRICE -> Optional.of(priceList.getBasePrice());
+                    case FACILITY_PRICE -> priceListItemRepository
+                            .findByPriceListIdAndFacilityId(priceList.getId(), component.getFacility().getId())
+                            .map(PriceListItemEntity::getPrice);
+                    case NONE -> throw new ConflictException("У складової без ціни не налаштовано дочірніх послуг");
+                };
+            }
+        }
+        return Optional.of(componentPrice(reservation, component, date));
     }
 
     private BigDecimal componentPrice(

@@ -8,6 +8,7 @@ import com.sirius.sirius.dto.CashRegisterRequest;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component("hotelAccess")
@@ -27,6 +28,7 @@ public class HotelAccessService {
     private final GuestDocumentRepository guestDocuments;
     private final GroupBookingRepository groupBookings;
     private final RoomUnavailabilityRepository roomUnavailabilities;
+    private final PriceListRepository priceLists;
     private final CurrentUser currentUser;
 
     public HotelAccessService(
@@ -46,6 +48,45 @@ public class HotelAccessService {
             RoomUnavailabilityRepository roomUnavailabilities,
             CurrentUser currentUser
     ) {
+        this(
+                reservations,
+                rooms,
+                categories,
+                rates,
+                facilities,
+                folios,
+                accruals,
+                payments,
+                accounts,
+                cashRegisters,
+                profiles,
+                guestDocuments,
+                groupBookings,
+                roomUnavailabilities,
+                null,
+                currentUser
+        );
+    }
+
+    @Autowired
+    public HotelAccessService(
+            ReservationRepository reservations,
+            RoomRepository rooms,
+            RoomCategoryRepository categories,
+            RateRepository rates,
+            FacilityRepository facilities,
+            FolioRepository folios,
+            AccrualRepository accruals,
+            PaymentRepository payments,
+            BalanceAccountRepository accounts,
+            CashRegisterRepository cashRegisters,
+            ProfileRepository profiles,
+            GuestDocumentRepository guestDocuments,
+            GroupBookingRepository groupBookings,
+            RoomUnavailabilityRepository roomUnavailabilities,
+            PriceListRepository priceLists,
+            CurrentUser currentUser
+    ) {
         this.reservations = reservations;
         this.rooms = rooms;
         this.categories = categories;
@@ -60,6 +101,7 @@ public class HotelAccessService {
         this.guestDocuments = guestDocuments;
         this.groupBookings = groupBookings;
         this.roomUnavailabilities = roomUnavailabilities;
+        this.priceLists = priceLists;
         this.currentUser = currentUser;
     }
 
@@ -196,6 +238,12 @@ public class HotelAccessService {
         if (isAdmin()) return true;
         Long hotelId = currentHotelId();
         return hotelId != null && facilities.existsByIdAndHotelId(id, hotelId);
+    }
+
+    public boolean canAccessPriceList(Long id) {
+        if (isAdmin()) return true;
+        Long hotelId = currentHotelId();
+        return hotelId != null && priceLists.existsByIdAndHotelId(id, hotelId);
     }
 
     public boolean canAccessFolio(Long id) {

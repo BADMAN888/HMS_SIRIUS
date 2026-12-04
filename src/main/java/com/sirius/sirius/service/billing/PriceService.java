@@ -8,9 +8,11 @@ import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.mappers.PriceMapper;
 import com.sirius.sirius.store.entity.billing.PriceEntity;
 import com.sirius.sirius.store.entity.billing.RateEntity;
+import com.sirius.sirius.store.entity.billing.RatePriceListEntity;
 import com.sirius.sirius.store.repository.PriceRepository;
+import com.sirius.sirius.store.repository.RatePriceListRepository;
 import com.sirius.sirius.store.repository.RateRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,7 +24,6 @@ import java.util.List;
 import java.util.Optional;
 
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PriceService {
 
@@ -30,6 +31,31 @@ public class PriceService {
     private final RateRepository rateRepository;
     private final PriceMapper priceMapper;
     private final Clock clock;
+    private final RatePriceListRepository ratePriceListRepository;
+
+    public PriceService(
+            PriceRepository priceRepository,
+            RateRepository rateRepository,
+            PriceMapper priceMapper,
+            Clock clock
+    ) {
+        this(priceRepository, rateRepository, priceMapper, clock, null);
+    }
+
+    @Autowired
+    public PriceService(
+            PriceRepository priceRepository,
+            RateRepository rateRepository,
+            PriceMapper priceMapper,
+            Clock clock,
+            RatePriceListRepository ratePriceListRepository
+    ) {
+        this.priceRepository = priceRepository;
+        this.rateRepository = rateRepository;
+        this.priceMapper = priceMapper;
+        this.clock = clock;
+        this.ratePriceListRepository = ratePriceListRepository;
+    }
 
     @Transactional
     public PriceResponse create(PriceRequest request) {
@@ -78,6 +104,25 @@ public class PriceService {
             Long rateId,
             LocalDate date
     ) {
+        findRate(rateId);
+        if (date == null) {
+            throw new ValidationException("Price date must be specified");
+        }
+        if (ratePriceListRepository != null) {
+            Optional<RatePriceListEntity> activeOpt = PriceListService.pickBestAssignment(
+                    ratePriceListRepository.findApplicablePriceLists(rateId, date), date
+            );
+            if (activeOpt.isPresent()) {
+                RatePriceListEntity active = activeOpt.get();
+                return new PriceResponse(
+                        null,
+                        rateId,
+                        active.getPriceList().getBasePrice(),
+                        active.getValidFrom(),
+                        active.getValidTo()
+                );
+            }
+        }
         return priceMapper.toResponse(
                 findPriceEntityForDate(rateId, date)
         );
@@ -87,6 +132,18 @@ public class PriceService {
             Long rateId,
             LocalDate date
     ) {
+        findRate(rateId);
+        if (date == null) {
+            throw new ValidationException("Price date must be specified");
+        }
+        if (ratePriceListRepository != null) {
+            Optional<RatePriceListEntity> activeOpt = PriceListService.pickBestAssignment(
+                    ratePriceListRepository.findApplicablePriceLists(rateId, date), date
+            );
+            if (activeOpt.isPresent()) {
+                return activeOpt.get().getPriceList().getBasePrice();
+            }
+        }
         return findPriceEntityForDate(rateId, date).getPrice();
     }
 
@@ -94,6 +151,15 @@ public class PriceService {
         findRate(rateId);
 
         LocalDate today = LocalDate.now(clock);
+
+        if (ratePriceListRepository != null) {
+            Optional<RatePriceListEntity> activeOpt = PriceListService.pickBestAssignment(
+                    ratePriceListRepository.findApplicablePriceLists(rateId, today), today
+            );
+            if (activeOpt.isPresent()) {
+                return Optional.of(activeOpt.get().getPriceList().getBasePrice());
+            }
+        }
 
         List<PriceEntity> prices =
                 priceRepository.findApplicablePrices(rateId, today);
