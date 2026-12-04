@@ -36,6 +36,9 @@ public class HotelService {
 
     @Transactional(readOnly = true)
     public HotelResponse getHotelByName(String name) {
+        if (!hotelAccess.isAdmin()) {
+            throw new ForbiddenException("No access to hotel");
+        }
         HotelEntity hotel = hotelRepository.findByHotelName(name)
                 .orElseThrow(() ->
                         new NotFoundException(
@@ -48,6 +51,9 @@ public class HotelService {
 
     @Transactional(readOnly = true)
     public HotelResponse getHotelById(Long id) {
+        if (!hotelAccess.canAccessHotel(id)) {
+            throw new ForbiddenException("No access to hotel");
+        }
         HotelEntity hotel = hotelRepository.findById(id)
                 .orElseThrow(() ->
                         new NotFoundException(
@@ -78,6 +84,9 @@ public class HotelService {
 
     @Transactional
     public HotelResponse createHotel(HotelRequest request) {
+        if (!hotelAccess.isAdmin()) {
+            throw new ForbiddenException("No access to hotel");
+        }
         if (hotelRepository.existsByHotelName(request.hotelName())) {
             throw new ConflictException(
                     "Hotel with name: " + request.hotelName() + " already exists"
@@ -92,6 +101,9 @@ public class HotelService {
 
     @Transactional
     public HotelResponse updateHotel(Long id, HotelRequest request) {
+        if (!hotelAccess.canManageHotelSettings(id)) {
+            throw new ForbiddenException("No access to hotel");
+        }
         HotelEntity hotel = hotelRepository.findById(id)
                 .orElseThrow(() ->
                         new NotFoundException(
@@ -115,6 +127,9 @@ public class HotelService {
 
     @Transactional
     public void deleteHotel(Long id) {
+        if (!hotelAccess.isAdmin()) {
+            throw new ForbiddenException("No access to hotel");
+        }
         HotelEntity hotel = hotelRepository.findById(id)
                 .orElseThrow(() ->
                         new NotFoundException(

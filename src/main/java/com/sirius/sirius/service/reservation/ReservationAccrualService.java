@@ -137,32 +137,45 @@ public class ReservationAccrualService {
         if (request == null) {
             return;
         }
+        Set<String> activeChargeNames = new HashSet<>();
+        for (AccrualEntity accrual : accrualRepository.findAllByReservationId(reservation.getId())) {
+            if (accrual.isActive()) {
+                activeChargeNames.add(accrual.getName());
+            }
+        }
         if (request.earlyCheckInAccepted()) {
             addSupplementalCharge(
                     reservation,
                     FacilityType.EARLY_CHECK_IN,
-                    reservation.getCheckIn().toLocalDate()
+                    reservation.getCheckIn().toLocalDate(),
+                    activeChargeNames
             );
         }
         if (request.lateCheckOutAccepted()) {
             addSupplementalCharge(
                     reservation,
                     FacilityType.LATE_CHECK_OUT,
-                    reservation.getCheckOut().toLocalDate()
+                    reservation.getCheckOut().toLocalDate(),
+                    activeChargeNames
             );
         }
         if (request.earlyExtraNightAccepted()) {
-            addExtraAccommodationNight(reservation, reservation.getCheckIn().toLocalDate().minusDays(1), "Додаткова ніч перед заїздом");
+            addExtraAccommodationNight(reservation, reservation.getCheckIn().toLocalDate().minusDays(1),
+                    "Додаткова ніч перед заїздом", activeChargeNames);
         }
         if (request.lateExtraNightAccepted()) {
-            addExtraAccommodationNight(reservation, reservation.getCheckOut().toLocalDate(), "Додаткова ніч після виїзду");
+            addExtraAccommodationNight(reservation, reservation.getCheckOut().toLocalDate(),
+                    "Додаткова ніч після виїзду", activeChargeNames);
         }
     }
 
-    private void addExtraAccommodationNight(ReservationEntity reservation, LocalDate serviceDate, String name) {
-        boolean alreadyAdded = accrualRepository.findAllByReservationId(reservation.getId()).stream()
-                .anyMatch(accrual -> !accrual.isReversed() && name.equals(accrual.getName()));
-        if (alreadyAdded) return;
+    private void addExtraAccommodationNight(
+            ReservationEntity reservation,
+            LocalDate serviceDate,
+            String name,
+            Set<String> activeChargeNames
+    ) {
+        if (activeChargeNames.contains(name)) return;
         BigDecimal price = priceService.getPriceAmountForDate(reservation.getRate().getId(), serviceDate)
                 .setScale(2, RoundingMode.HALF_UP);
         accrualRepository.save(AccrualEntity.builder()
@@ -170,20 +183,20 @@ public class ReservationAccrualService {
                 .source(AccrualSource.AUTOMATIC).name(name)
                 .unitPrice(price).quantity(ONE_NIGHT).amount(price).serviceDate(serviceDate)
                 .accruedAt(LocalDateTime.now(clock)).build());
-        addExtraTouristTax(reservation, serviceDate, name);
+        activeChargeNames.add(name);
+        addExtraTouristTax(reservation, serviceDate, name, activeChargeNames);
     }
 
     private void addSupplementalCharge(
             ReservationEntity reservation,
             FacilityType type,
-            LocalDate date
+            LocalDate date,
+            Set<String> activeChargeNames
     ) {
         String name = type == FacilityType.EARLY_CHECK_IN
                 ? "Ранній заїзд"
                 : "Пізній виїзд";
-        boolean alreadyAdded = accrualRepository.findAllByReservationId(reservation.getId()).stream()
-                .anyMatch(accrual -> !accrual.isReversed() && accrual.getName().equals(name));
-        if (alreadyAdded) {
+        if (activeChargeNames.contains(name)) {
             return;
         }
         FacilityEntity facility = facilityRepository
@@ -213,16 +226,20 @@ public class ReservationAccrualService {
                 .source(AccrualSource.AUTOMATIC).name(name)
                 .unitPrice(price).quantity(ONE_NIGHT).amount(price).serviceDate(date)
                 .accruedAt(LocalDateTime.now(clock)).build());
-        addExtraTouristTax(reservation, date, name);
+        activeChargeNames.add(name);
+        addExtraTouristTax(reservation, date, name, activeChargeNames);
     }
 
-    private void addExtraTouristTax(ReservationEntity reservation, LocalDate date, String relatedChargeName) {
+    private void addExtraTouristTax(
+            ReservationEntity reservation,
+            LocalDate date,
+            String relatedChargeName,
+            Set<String> activeChargeNames
+    ) {
         TaxStatus status = reservation.getTaxStatus() == null ? TaxStatus.RESIDENT : reservation.getTaxStatus();
         if (status == TaxStatus.EXEMPT) return;
         String taxName = "Додатковий туристичний збір — " + relatedChargeName;
-        boolean alreadyAdded = accrualRepository.findAllByReservationId(reservation.getId()).stream()
-                .anyMatch(accrual -> !accrual.isReversed() && taxName.equals(accrual.getName()));
-        if (alreadyAdded) return;
+        if (activeChargeNames.contains(taxName)) return;
         FacilityEntity tax = getTouristTaxFacility(reservation, status);
         BigDecimal quantity = BigDecimal.valueOf(reservation.getAdults() + reservation.getChildren()).setScale(3, RoundingMode.UNNECESSARY);
         BigDecimal unitPrice = facilityPriceService.getPriceForDate(tax.getId(), date).price().setScale(2, RoundingMode.HALF_UP);
@@ -230,6 +247,7 @@ public class ReservationAccrualService {
         accrualRepository.save(AccrualEntity.builder().hotel(reservation.getRoom().getHotel()).reservation(reservation)
                 .facility(tax).source(AccrualSource.AUTOMATIC).name(taxName).unitPrice(unitPrice)
                 .quantity(quantity).amount(amount).serviceDate(date).accruedAt(LocalDateTime.now(clock)).build());
+        activeChargeNames.add(taxName);
     }
 
     public void createFromDate(
@@ -381,7 +399,8 @@ public class ReservationAccrualService {
                 return;
             }
             BigDecimal unitPrice = componentPrice(reservation, component, date);
-            BigDecimal amount = unitPrice.multiply(packageQuantity).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal quantity = packageQuantity.setScale(3, RoundingMode.HALF_UP);
+            BigDecimal amount = unitPrice.multiply(quantity).setScale(2, RoundingMode.HALF_UP);
             accruals.add(AccrualEntity.builder()
                     .hotel(reservation.getRoom().getHotel())
                     .reservation(reservation)
@@ -395,7 +414,7 @@ public class ReservationAccrualService {
                     .source(AccrualSource.AUTOMATIC)
                     .name(component.getFacility().getName())
                     .unitPrice(unitPrice)
-                    .quantity(packageQuantity.setScale(3, RoundingMode.HALF_UP))
+                    .quantity(quantity)
                     .amount(amount)
                     .serviceDate(date)
                     .accruedAt(accruedAt)

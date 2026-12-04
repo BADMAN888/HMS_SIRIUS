@@ -168,6 +168,7 @@ public class ReservationChargeRecalculationService {
             BigDecimal currentTotal = accrualRepository
                     .findAllByFolioId(folioId)
                     .stream()
+                    .filter(AccrualEntity::isActive)
                     .map(AccrualEntity::getAmount)
                     .filter(amount -> amount != null)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);

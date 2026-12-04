@@ -139,7 +139,7 @@ public class AccrualService {
                 .price()
                 .setScale(2, RoundingMode.HALF_UP);
 
-        BigDecimal quantity = request.quantity();
+        BigDecimal quantity = normalizeQuantity(request.quantity());
 
         BigDecimal amount = unitPrice
                 .multiply(quantity)
@@ -242,6 +242,16 @@ public class AccrualService {
         } else {
             accrual.setReversed(false);
             accrualRepository.save(accrual);
+        }
+    }
+
+    private BigDecimal normalizeQuantity(BigDecimal quantity) {
+        try {
+            return quantity.setScale(3, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException exception) {
+            throw new ValidationException(
+                    "Кількість послуги не може мати більше трьох знаків після коми"
+            );
         }
     }
 

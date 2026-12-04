@@ -141,6 +141,7 @@ class ReservationServiceAvailabilityTest {
 
         RateEntity rate = new RateEntity();
         rate.setId(5L);
+        rate.setCategory(category);
         ReservationEntity existingReservation = new ReservationEntity();
         existingReservation.setId(6L);
         existingReservation.setStatus(ReservationStatus.RESERVED);

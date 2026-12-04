@@ -192,6 +192,41 @@ class TenantIsolationIntegrationTest extends IntegrationTestBase {
         }
     }
 
+    @Test
+    void crossHotelPaymentsAccrualsReportsAndProfileReassignmentAreRejected() throws Exception {
+        HotelFixture a = hotelFixture("PA");
+        HotelFixture b = hotelFixture("PB");
+        String token = loginUser(a, "pa-" + UUID.randomUUID() + "@sirius.test");
+
+        long folioB = folio(b.hotelId(), b.profileId(), b.legalEntityId(), BigDecimal.TEN);
+        long facilityB = id("select id from facilities where hotel_id=? order by id limit 1", b.hotelId());
+        long reservationB = reservation(b, "RESERVED");
+
+        String paymentBody = "{\"folioId\":" + folioB + ",\"method\":\"CASH\",\"amount\":1,"
+                + "\"description\":\"cross-hotel\",\"idempotencyKey\":\"pay-" + UUID.randomUUID() + "\"}";
+        assertThat(mvc.perform(post("/api/payments").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(paymentBody)).andReturn().getResponse().getStatus()).isEqualTo(403);
+
+        String accrualBody = "{\"facilityId\":" + facilityB + ",\"reservationId\":" + reservationB
+                + ",\"serviceDate\":\"2032-06-01\",\"quantity\":1,"
+                + "\"idempotencyKey\":\"acc-" + UUID.randomUUID() + "\"}";
+        assertThat(mvc.perform(post("/api/accruals").header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(accrualBody)).andReturn().getResponse().getStatus()).isEqualTo(403);
+
+        String reportBody = "{\"hotelId\":" + b.hotelId() + ",\"hotelName\":\"B\",\"title\":\"Report\","
+                + "\"fromDate\":\"2032-01-01\",\"toDate\":\"2032-01-02\",\"columns\":[\"Column\"],\"rows\":[[\"Value\"]]}";
+        assertThat(mvc.perform(post("/api/reports/documents").param("format", "XLSX")
+                .header("Authorization", auth(token)).contentType(APPLICATION_JSON).content(reportBody))
+                .andReturn().getResponse().getStatus()).isEqualTo(403);
+
+        String profileBody = "{\"firstName\":\"Changed\",\"lastName\":\"Guest\",\"vip\":false,"
+                + "\"inBlackList\":false,\"hotelId\":" + b.hotelId() + "}";
+        int profileStatus = mvc.perform(put("/api/profiles/" + a.profileId()).header("Authorization", auth(token))
+                .contentType(APPLICATION_JSON).content(profileBody)).andReturn().getResponse().getStatus();
+        assertThat(profileStatus).isEqualTo(200);
+        assertThat(id("select hotel_id from profiles where id=?", a.profileId())).isEqualTo(a.hotelId());
+    }
+
     private long reservation(HotelFixture h, String status) {
         return id("""
                 insert into reservations (adults, children, room_locked, check_in, check_out, created_at,

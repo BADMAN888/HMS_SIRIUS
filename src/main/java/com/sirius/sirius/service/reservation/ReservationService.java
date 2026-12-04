@@ -56,7 +56,11 @@ public class ReservationService {
 
     public ReservationResponse create(ReservationRequest request) {
         RoomEntity room = findRoomForUpdate(request.roomId());
+        if (!hotelAccess.canAccessHotel(room.getHotel().getId())) {
+            throw new ForbiddenException("No access to hotel");
+        }
         RateEntity rate = validationService.findRate(request.rateId());
+        validateRateHotel(room.getHotel().getId(), rate);
 
         RoomCategoryEntity paymentCategory =
                 validationService.findPaymentCategory(
@@ -159,8 +163,12 @@ public class ReservationService {
                 reservation.getRoom().getId(),
                 request.roomId()
         );
+        if (!hotelAccess.canAccessHotel(room.getHotel().getId())) {
+            throw new ForbiddenException("No access to hotel");
+        }
 
         RateEntity rate = validationService.findRate(request.rateId());
+        validateRateHotel(room.getHotel().getId(), rate);
 
         RoomCategoryEntity paymentCategory =
                 validationService.findPaymentCategory(
@@ -631,6 +639,13 @@ public class ReservationService {
                 : hotelId == null ? Page.empty(pageable)
                 : reservationRepository.findByStatusAndRoom_Hotel_Id(status, hotelId, pageable);
         return reservations.map(reservationMapper::toResponse);
+    }
+
+    private void validateRateHotel(Long hotelId, RateEntity rate) {
+        if (rate.getCategory() == null || rate.getCategory().getHotel() == null
+                || !Objects.equals(hotelId, rate.getCategory().getHotel().getId())) {
+            throw new ValidationException("Rate must belong to the same hotel as the selected room");
+        }
     }
 
     private RoomEntity lockRooms(

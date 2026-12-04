@@ -40,6 +40,7 @@ public class HotelController {
         );
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/by-name")
     public ResponseEntity<HotelResponse> getHotelByName(
             @RequestParam String name
@@ -49,6 +50,7 @@ public class HotelController {
         );
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     public ResponseEntity<HotelResponse> createHotel(
             @Valid @RequestBody HotelRequest request
@@ -60,6 +62,7 @@ public class HotelController {
                 .body(response);
     }
 
+    @PreAuthorize("@hotelAccess.canManageHotelSettings(#p0)")
     @PutMapping("/{id}")
     public ResponseEntity<HotelResponse> updateHotel(
             @PathVariable @Positive Long id,
@@ -70,6 +73,7 @@ public class HotelController {
         );
     }
 
+    @PreAuthorize("@hotelAccess.canManageHotelSettings(#p0)")
     @PutMapping("/{id}/legal-entities")
     public ResponseEntity<HotelResponse> setLegalEntities(
             @PathVariable @Positive Long id,
@@ -78,6 +82,7 @@ public class HotelController {
         return ResponseEntity.ok(hotelService.setLegalEntities(id, legalEntityIds));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<String> deleteHotel(
             @PathVariable @Positive Long id

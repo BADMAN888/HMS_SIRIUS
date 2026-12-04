@@ -253,6 +253,8 @@ public class GroupBookingService {
     @Transactional(readOnly = true)
     public List<RoomResponse> getAvailableRooms(Long requestedHotelId, Long categoryId, LocalDateTime checkIn, LocalDateTime checkOut) {
         Long hotelId = resolveHotel(requestedHotelId);
+        if (hotelId == null || !hotelAccess.canAccessHotel(hotelId)) throw new ForbiddenException("No access to hotel");
+        if (categoryId == null || !hotelAccess.canAccessCategory(categoryId)) throw new ForbiddenException("No access to category");
         if (checkIn == null || checkOut == null || !checkOut.isAfter(checkIn)) {
             throw new ConflictException("Дата виїзду має бути пізніше дати заїзду");
         }
@@ -291,6 +293,11 @@ public class GroupBookingService {
             }
             if (guestIds.stream().anyMatch(id -> !profileRepository.existsByIdAndHotelId(id, group.getHotel().getId()))) {
                 throw new ForbiddenException("Профайли гостей мають належати вибраному готелю");
+            }
+            RoomEntity groupRoom = roomRepository.findById(room.roomId())
+                    .orElseThrow(() -> new NotFoundException("Room not found"));
+            if (groupRoom.getHotel() == null || !group.getHotel().getId().equals(groupRoom.getHotel().getId())) {
+                throw new ForbiddenException("All group rooms must belong to the selected hotel");
             }
             TaxStatus taxStatus = room.taxStatus() != null ? room.taxStatus() : TaxStatus.RESIDENT;
             Long sourceCompanyId = room.sourceCompanyId() != null

@@ -164,7 +164,8 @@ public class FacilityPackageAccrualService {
         BigDecimal unitPrice = facilityPriceService
                 .getPriceForDate(facilityId, request.serviceDate()).price()
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal amount = unitPrice.multiply(quantity).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal normalizedQuantity = quantity.setScale(3, RoundingMode.HALF_UP);
+        BigDecimal amount = unitPrice.multiply(normalizedQuantity).setScale(2, RoundingMode.HALF_UP);
         rows.add(AccrualEntity.builder()
                 .hotel(component.getFacility().getHotel())
                 .reservation(reservation)
@@ -179,7 +180,7 @@ public class FacilityPackageAccrualService {
                 .source(AccrualSource.MANUAL)
                 .name(component.getFacility().getName())
                 .unitPrice(unitPrice)
-                .quantity(quantity.setScale(3, RoundingMode.HALF_UP))
+                .quantity(normalizedQuantity)
                 .amount(amount)
                 .serviceDate(request.serviceDate())
                 .accruedAt(accruedAt)

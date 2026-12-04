@@ -1,6 +1,7 @@
 
 package com.sirius.sirius.dto;
 
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.NotBlank;
@@ -29,6 +30,7 @@ public record AccrualRequest(
 
         @NotNull
         @Positive
+        @Digits(integer = 7, fraction = 3)
         BigDecimal quantity,
 
         @NotBlank @Size(max = 64) String idempotencyKey

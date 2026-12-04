@@ -53,7 +53,7 @@ public class ReportDocumentService {
 
     public GeneratedDocument generate(ReportDocumentRequest request, DocumentFormat format) {
         validate(request);
-        if (request.hotelId() != null && !hotelAccess.canAccessHotel(request.hotelId())) {
+        if (request.hotelId() == null || !hotelAccess.canAccessHotel(request.hotelId())) {
             throw new ForbiddenException("No access to hotel");
         }
         byte[] bytes = switch (format) {
