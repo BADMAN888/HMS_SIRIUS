@@ -1,8 +1,8 @@
 @baseUrl = http://localhost:8080
 
 # Локальні значення для HTTP-запитів. Не коміть реальні паролі у Git.
-@adminEmail = vlad20020502@gmail.com
-@adminPassword = Kovalenko20020502
+@adminEmail = sirius@gmail.com
+@adminPassword = Sirius01100101
 @newUserEmail = new.employee@example.com
 @newUserPassword = ChangeThisUserPassword123!
 @newUserName = HTTP Test Employee

@@ -1,6 +1,6 @@
 @baseUrl = http://localhost:8080
-@adminEmail = vlad20020502@gmail.com
-@adminPassword = Kovalenko20020502
+@adminEmail = sirius@gmail.com
+@adminPassword = Sirius01100101
 @hotelUrl = {{baseUrl}}/api/hotels
 @roomCategoryUrl = {{baseUrl}}/api/room-category
 @roomUrl = {{baseUrl}}/api/rooms
@@ -3153,7 +3153,8 @@ Content-Type: application/json
   "reservationId": {{reservation2Id}},
   "folioId": {{folio2Id}},
   "serviceDate": "{{reservation2CheckInDate}}",
-  "quantity": 2
+  "quantity": 2,
+  "idempotencyKey": "manual-breakfast-{{reservation2Id}}-{{reservation2CheckInDate}}"
 }
 
 > {%
@@ -3171,7 +3172,7 @@ POST {{accrualUrl}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{"facilityId": {{earlyCheckInRoFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 1}
+{"facilityId": {{earlyCheckInRoFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 1, "idempotencyKey": "early-checkin-ro-{{reservation2Id}}-{{reservation2CheckInDate}}"}
 
 > {%
     client.test("Room-only early check-in accrual created", function () {
@@ -3188,7 +3189,7 @@ POST {{accrualUrl}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{"facilityId": {{earlyCheckInBbFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 1}
+{"facilityId": {{earlyCheckInBbFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 1, "idempotencyKey": "early-checkin-bb-{{reservation2Id}}-{{reservation2CheckInDate}}"}
 
 > {%
     client.test("Breakfast early check-in accrual created", function () {
@@ -3205,7 +3206,7 @@ POST {{accrualUrl}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{"facilityId": {{breakfastFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 2}
+{"facilityId": {{breakfastFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 2, "idempotencyKey": "restaurant-breakfast-{{reservation2Id}}-{{reservation2CheckInDate}}"}
 
 > {%
     client.test("Restaurant breakfast accrual created", function () {
@@ -3222,7 +3223,7 @@ POST {{accrualUrl}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{"facilityId": {{dinnerFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 2}
+{"facilityId": {{dinnerFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 2, "idempotencyKey": "restaurant-dinner-{{reservation2Id}}-{{reservation2CheckInDate}}"}
 
 > {%
     client.test("Restaurant dinner accrual created", function () {
@@ -3238,7 +3239,7 @@ POST {{accrualUrl}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{"facilityId": {{minibarWaterFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 1}
+{"facilityId": {{minibarWaterFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 1, "idempotencyKey": "minibar-water-{{reservation2Id}}-{{reservation2CheckInDate}}"}
 
 > {%
     client.test("Minibar water accrual created", function () { client.assert(response.status === 201); });
@@ -3252,7 +3253,7 @@ POST {{accrualUrl}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{"facilityId": {{minibarJuiceFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 2}
+{"facilityId": {{minibarJuiceFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 2, "idempotencyKey": "minibar-juice-{{reservation2Id}}-{{reservation2CheckInDate}}"}
 
 > {%
     client.test("Minibar juice accrual created", function () { client.assert(response.status === 201); });
@@ -3266,7 +3267,7 @@ POST {{accrualUrl}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{"facilityId": {{minibarChocolateFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 1}
+{"facilityId": {{minibarChocolateFacilityId}}, "reservationId": {{reservation2Id}}, "folioId": {{folio2Id}}, "serviceDate": "{{reservation2CheckInDate}}", "quantity": 1, "idempotencyKey": "minibar-chocolate-{{reservation2Id}}-{{reservation2CheckInDate}}"}
 
 > {%
     client.test("Minibar chocolate accrual created", function () { client.assert(response.status === 201); });
