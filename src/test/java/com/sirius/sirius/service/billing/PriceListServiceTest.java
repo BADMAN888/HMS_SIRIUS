@@ -194,4 +194,32 @@ class PriceListServiceTest {
         assertThat(cloned.id()).isEqualTo(11L);
         assertThat(cloned.basePrice()).isEqualByComparingTo("1150.00");
     }
+    @Test
+    void adjustPricesRejectsNegativeResult() {
+        HotelEntity hotel = new HotelEntity();
+        hotel.setId(1L);
+        PriceListEntity pl = PriceListEntity.builder()
+                .id(10L).hotel(hotel).name("Base").currency("UAH")
+                .basePrice(new BigDecimal("100.00")).active(true).build();
+        when(hotelAccess.canAccessHotel(1L)).thenReturn(true);
+        when(priceListRepository.findById(10L)).thenReturn(Optional.of(pl));
+
+        assertThatThrownBy(() -> service.adjustPrices(10L,
+                new com.sirius.sirius.dto.AdjustPriceListRequest(null, new BigDecimal("-200.00"), null, true, false)))
+                .isInstanceOf(ValidationException.class);
+    }
+
+    @Test
+    void clonePriceListRequiresHotelAccess() {
+        when(hotelAccess.canAccessHotel(1L)).thenReturn(false);
+        HotelEntity hotel = new HotelEntity();
+        hotel.setId(1L);
+        PriceListEntity source = PriceListEntity.builder()
+                .id(10L).hotel(hotel).name("Src").currency("UAH")
+                .basePrice(new BigDecimal("1000.00")).active(true).build();
+        when(priceListRepository.findById(10L)).thenReturn(Optional.of(source));
+
+        assertThatThrownBy(() -> service.clonePriceList(10L, new ClonePriceListRequest("Copy", null, null, null)))
+                .isInstanceOf(com.sirius.sirius.exception.ForbiddenException.class);
+    }
 }

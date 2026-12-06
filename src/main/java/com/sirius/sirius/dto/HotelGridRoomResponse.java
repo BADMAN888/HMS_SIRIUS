@@ -16,6 +16,7 @@ public record HotelGridRoomResponse(
         String hotelName,
         Long categoryId,
         String categoryName,
-        List<HotelGridReservationResponse> reservations
+        List<HotelGridReservationResponse> reservations,
+        List<HotelGridRepairResponse> repairs
 ) {
 }

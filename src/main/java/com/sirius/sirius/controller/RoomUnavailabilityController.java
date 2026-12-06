@@ -5,6 +5,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import com.sirius.sirius.dto.RoomUnavailabilityRequest;
 import com.sirius.sirius.dto.RoomUnavailabilityBatchRequest;
 import com.sirius.sirius.dto.RoomUnavailabilityResponse;
+import com.sirius.sirius.dto.RoomUnavailabilityUpdateRequest;
 import com.sirius.sirius.service.hotel.RoomUnavailabilityService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -71,5 +72,14 @@ public class RoomUnavailabilityController {
         return ResponseEntity.ok(
                 roomUnavailabilityService.finishEarly(repairId)
         );
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN','RECEPTIONIST') and @hotelAccess.canAccessRoomUnavailability(#p0)")
+    @PatchMapping("/{repairId}")
+    public ResponseEntity<RoomUnavailabilityResponse> update(
+            @PathVariable @Positive Long repairId,
+            @Valid @RequestBody RoomUnavailabilityUpdateRequest request
+    ) {
+        return ResponseEntity.ok(roomUnavailabilityService.update(repairId, request));
     }
 }

@@ -24,7 +24,8 @@ import java.time.LocalDateTime;
 import java.time.Clock;
 import java.util.List;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Comparator;
 import java.util.Set;
 
 @Service
@@ -33,185 +34,292 @@ import java.util.Set;
 public class RoomUnavailabilityService {
 
     private final RoomRepository roomRepository;
-    private final RoomUnavailabilityRepository unavailabilityRepository;
     private final ReservationRepository reservationRepository;
-    private final Clock clock;
+    private final RoomUnavailabilityRepository roomUnavailabilityRepository;
     private final HotelAccessService hotelAccess;
+    private final Clock clock;
 
     @Transactional
     public RoomUnavailabilityResponse create(
             RoomUnavailabilityRequest request
     ) {
-        validatePeriod(request.startAt(), request.endAt());
-        RoomEntity room = getRoom(request.roomId());
-        validateRoomForRepair(room, request.startAt(), request.endAt());
-        return toResponse(saveRepair(room, request.status(), request.startAt(), request.endAt(), request.reason()));
+        return toResponse(createEntity(request));
     }
 
     @Transactional
     public List<RoomUnavailabilityResponse> createBatch(RoomUnavailabilityBatchRequest request) {
-        requireHotelAccess(request.hotelId());
-        validatePeriod(request.startAt(), request.endAt());
-        Set<Long> uniqueIds = new HashSet<>(request.roomIds());
-        if (uniqueIds.size() != request.roomIds().size()) {
-            throw new ValidationException("Room list contains duplicate IDs");
+        List<Long> roomIds = request.roomIds() == null ? List.of() : request.roomIds().stream().filter(id -> id != null && id > 0).distinct().toList();
+        if (roomIds.isEmpty()) {
+            throw new ValidationException("At least one roomId is required");
         }
-
-        List<RoomEntity> rooms = roomRepository.findAllById(uniqueIds);
-        if (rooms.size() != uniqueIds.size()) {
-            throw new NotFoundException("One or more selected rooms were not found");
+        List<RoomUnavailabilityResponse> result = new ArrayList<>();
+        for (Long roomId : roomIds) {
+            result.add(toResponse(createEntity(new RoomUnavailabilityRequest(
+                    roomId, request.status(), request.startAt(), request.endAt(), request.reason()
+            ))));
         }
-        for (RoomEntity room : rooms) {
-            if (!room.getHotel().getId().equals(request.hotelId())) {
-                throw new ValidationException("All selected rooms must belong to the selected hotel");
-            }
-            validateRoomForRepair(room, request.startAt(), request.endAt());
-        }
-
-        LocalDateTime now = LocalDateTime.now(clock);
-        List<RoomUnavailabilityEntity> repairs = new ArrayList<>();
-        for (RoomEntity room : rooms) {
-            RoomUnavailabilityEntity repair = new RoomUnavailabilityEntity();
-            repair.setRoom(room);
-            repair.setStatus(request.status());
-            repair.setStartAt(request.startAt());
-            repair.setEndAt(request.endAt());
-            repair.setReason(request.reason().trim());
-            if (!request.startAt().isAfter(now) && request.endAt().isAfter(now)) {
-                room.setStatus(RoomStatus.CLEANING);
-            }
-            repairs.add(repair);
-        }
-        return unavailabilityRepository.saveAll(repairs).stream().map(this::toResponse).toList();
-    }
-
-    public List<RoomUnavailabilityResponse> getByHotelAndPeriod(Long hotelId, LocalDateTime startAt, LocalDateTime endAt) {
-        validatePeriod(startAt, endAt);
-        return unavailabilityRepository
-                .findAllByRoom_Hotel_IdAndStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(hotelId, endAt, startAt)
-                .stream().map(this::toResponse).toList();
-    }
-
-    private RoomEntity getRoom(Long roomId) {
-        RoomEntity room = roomRepository.findById(roomId).orElseThrow(() ->
-                new NotFoundException("Room with id: " + roomId + " not found"));
-        requireHotelAccess(room.getHotel().getId());
-        return room;
-    }
-
-    private void validatePeriod(LocalDateTime startAt, LocalDateTime endAt) {
-        if (!endAt.isAfter(startAt)) {
-            throw new ValidationException("Repair end time must be after start time");
-        }
-    }
-
-    private void validateRoomForRepair(RoomEntity room, LocalDateTime startAt, LocalDateTime endAt) {
-        if (!unavailabilityRepository.findOverlappingPeriods(room.getId(), startAt, endAt).isEmpty()) {
-            throw new ConflictException("Room " + room.getRoomNumber() + " already has a repair scheduled for this period");
-        }
-        boolean occupiedAtStart = room.getStatus() == RoomStatus.OCCUPIED
-                && !startAt.isAfter(LocalDateTime.now(clock));
-        boolean reservationOverlap = reservationRepository.existsOverlappingReservation(
-                room.getId(), startAt, endAt, List.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW));
-        if (occupiedAtStart || reservationOverlap) {
-            throw new ConflictException("Cannot schedule repair for room " + room.getRoomNumber()
-                    + " while it has an active or upcoming reservation");
-        }
-    }
-
-    private RoomUnavailabilityEntity saveRepair(RoomEntity room, com.sirius.sirius.store.enums.RoomUnavailabilityStatus status,
-                                                  LocalDateTime startAt, LocalDateTime endAt, String reason) {
-        RoomUnavailabilityEntity repair = new RoomUnavailabilityEntity();
-        repair.setRoom(room);
-        repair.setStatus(status);
-        repair.setStartAt(startAt);
-        repair.setEndAt(endAt);
-        repair.setReason(reason.trim());
-        LocalDateTime now = LocalDateTime.now(clock);
-        if (!startAt.isAfter(now) && endAt.isAfter(now)) room.setStatus(RoomStatus.CLEANING);
-        return unavailabilityRepository.save(repair);
+        return result;
     }
 
     public List<RoomUnavailabilityResponse> getByRoomId(Long roomId) {
-        getRoom(roomId);
+        RoomEntity room = getRoomOrThrow(roomId);
+        requireAccess(room);
+        completeExpiredForRoom(room);
 
-        return unavailabilityRepository
+        return roomUnavailabilityRepository
                 .findAllByRoomIdOrderByStartAtDesc(roomId)
                 .stream()
                 .map(this::toResponse)
                 .toList();
     }
-
-    @Transactional
-    public RoomUnavailabilityResponse finishEarly(Long repairId) {
-        RoomUnavailabilityEntity repair =
-                unavailabilityRepository.findById(repairId)
-                        .orElseThrow(() ->
-                                new NotFoundException(
-                                        "Repair with id: " + repairId + " not found"
-                                )
-                        );
-        requireHotelAccess(repair.getRoom().getHotel().getId());
-
-        if (repair.getCompletedAt() != null) {
-            throw new ConflictException(
-                    "This repair has already been completed"
-            );
+    public List<RoomUnavailabilityResponse> getByHotelAndPeriod(Long hotelId, LocalDateTime startAt, LocalDateTime endAt) {
+        if (!hotelAccess.canAccessHotel(hotelId)) throw new ForbiddenException("No access to hotel");
+        if (startAt == null || endAt == null || !startAt.isBefore(endAt)) {
+            throw new ValidationException("startAt must be before endAt");
         }
-
-        LocalDateTime now = LocalDateTime.now(clock);
-
-        if (now.isBefore(repair.getStartAt())) {
-            throw new ConflictException(
-                    "Cannot finish a repair that has not started"
-            );
-        }
-
-        repair.setCompletedAt(now);
-        repair.getRoom().setStatus(RoomStatus.CLEANING);
-        repair.getRoom().setClean(false);
-
-        return toResponse(repair);
+        completeExpiredRepairs();
+        return roomUnavailabilityRepository
+                .findAllByRoom_Hotel_IdAndStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(hotelId, endAt, startAt)
+                .stream().map(this::toResponse).toList();
     }
 
-    @Scheduled(fixedDelay = 60000)
     @Transactional
-    public void synchronizeRepairStatuses() {
+    public RoomUnavailabilityResponse finishEarly(Long id) {
+        return completeNow(id);
+    }
+
+    @Transactional
+    public RoomUnavailabilityResponse update(Long id, com.sirius.sirius.dto.RoomUnavailabilityUpdateRequest request) {
+        RoomUnavailabilityEntity entity = roomUnavailabilityRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Room unavailability with id: " + id + " not found"));
+        requireAccess(entity.getRoom());
+        if (entity.getCompletedAt() != null) {
+            throw new ConflictException("Completed repair period cannot be edited");
+        }
+        validateDates(request.startAt(), request.endAt());
+
+        // overlap check excluding self
+        List<RoomUnavailabilityEntity> overlapping = roomUnavailabilityRepository.findOverlappingPeriods(entity.getRoom().getId(), request.startAt(), request.endAt())
+                .stream().filter(u -> !u.getId().equals(id)).toList();
+        if (!overlapping.isEmpty()) {
+            throw new ConflictException("Room already has an active repair period in this range");
+        }
+
+        boolean hasBlockingReservations = reservationRepository.existsOverlappingReservation(
+                entity.getRoom().getId(), request.startAt(), request.endAt(),
+                List.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW));
+        if (hasBlockingReservations) {
+            throw new ConflictException("Room is occupied by reservation in this period");
+        }
+
+        entity.setStartAt(request.startAt());
+        entity.setEndAt(request.endAt());
+        entity.setReason(request.reason().trim());
+        roomUnavailabilityRepository.save(entity);
+
+        // keep room status in sync for active-now case
+        LocalDateTime now = LocalDateTime.now(clock);
+        RoomEntity room = entity.getRoom();
+        boolean activeNow = !request.startAt().isAfter(now) && request.endAt().isAfter(now);
+        if (activeNow && (room.getStatus() == RoomStatus.AVAILABLE || room.getStatus() == RoomStatus.DIRTY)) {
+            room.setStatus(RoomStatus.CLEANING);
+            room.setClean(false);
+            roomRepository.save(room);
+        }
+        // if moved fully to future and room is CLEANING only because of this repair, leave as-is (safe) - scheduler/create logic handles activation.
+        return toResponse(entity);
+    }
+
+    @Transactional
+    public RoomUnavailabilityResponse completeNow(Long id) {
+        RoomUnavailabilityEntity entity = roomUnavailabilityRepository
+                .findById(id)
+                .orElseThrow(() ->
+                        new NotFoundException(
+                                "Room unavailability with id: " + id
+                                        + " not found"
+                        )
+                );
+        requireAccess(entity.getRoom());
+
+        if (entity.getCompletedAt() != null) {
+            throw new ConflictException(
+                    "This repair period is already completed"
+            );
+        }
+
+        RoomEntity room = entity.getRoom();
+
+        if (room.getStatus() != RoomStatus.CLEANING) {
+            throw new ConflictException(
+                    "Only rooms in CLEANING status can be completed manually"
+            );
+        }
+
+        entity.setCompletedAt(LocalDateTime.now(clock));
+        room.setStatus(RoomStatus.DIRTY);
+        room.setClean(false);
+
+        roomRepository.save(room);
+
+        return toResponse(
+                roomUnavailabilityRepository.save(entity)
+        );
+    }
+
+    @Transactional
+    public void completeExpiredRepairs() {
         LocalDateTime now = LocalDateTime.now(clock);
 
-        List<RoomUnavailabilityEntity> repairs =
-                unavailabilityRepository.findAllByCompletedAtIsNull();
+        List<RoomUnavailabilityEntity> expired =
+                roomUnavailabilityRepository.findDueForCompletion(now);
 
-        for (RoomUnavailabilityEntity repair : repairs) {
-            if (!now.isBefore(repair.getEndAt())) {
-                repair.setCompletedAt(repair.getEndAt());
-                repair.getRoom().setStatus(RoomStatus.CLEANING);
-                repair.getRoom().setClean(false);
-            } else if (!now.isBefore(repair.getStartAt())) {
-                repair.getRoom().setStatus(RoomStatus.CLEANING);
+        for (RoomUnavailabilityEntity entity : expired) {
+            entity.setCompletedAt(now);
+
+            RoomEntity room = entity.getRoom();
+            if (room.getStatus() == RoomStatus.CLEANING) {
+                room.setStatus(RoomStatus.DIRTY);
+                room.setClean(false);
+                roomRepository.save(room);
+            }
+
+            roomUnavailabilityRepository.save(entity);
+        }
+
+        // Activate repairs that have started (handles future-scheduled repairs).
+        List<RoomUnavailabilityEntity> activeNow = roomUnavailabilityRepository
+                .findAllByCompletedAtIsNullAndStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(now, now);
+        for (RoomUnavailabilityEntity entity : activeNow) {
+            RoomEntity room = entity.getRoom();
+            if (room.getStatus() == RoomStatus.AVAILABLE || room.getStatus() == RoomStatus.DIRTY) {
+                room.setStatus(RoomStatus.CLEANING);
+                room.setClean(false);
+                roomRepository.save(room);
             }
         }
     }
 
-    private RoomUnavailabilityResponse toResponse(
-            RoomUnavailabilityEntity repair
-    ) {
-        return new RoomUnavailabilityResponse(
-                repair.getId(),
-                repair.getRoom().getId(),
-                repair.getRoom().getRoomNumber(),
-                repair.getStatus(),
-                repair.getStartAt(),
-                repair.getEndAt(),
-                repair.getReason(),
-                repair.getCreatedAt(),
-                repair.getCompletedAt()
-        );
+    @Scheduled(fixedDelay = 60000)
+    @Transactional
+    public void completeExpiredRepairsScheduled() {
+        completeExpiredRepairs();
     }
 
-    private void requireHotelAccess(Long hotelId) {
-        if (!hotelAccess.canAccessHotel(hotelId)) {
+    private void completeExpiredForRoom(RoomEntity room) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        roomUnavailabilityRepository.findAllByRoomIdOrderByStartAtDesc(room.getId()).stream()
+                .filter(entity -> entity.getCompletedAt() == null && !entity.getEndAt().isAfter(now))
+                .forEach(entity -> {
+                    entity.setCompletedAt(now);
+                    if (room.getStatus() == RoomStatus.CLEANING) {
+                        room.setStatus(RoomStatus.DIRTY);
+                        room.setClean(false);
+                        roomRepository.save(room);
+                    }
+                    roomUnavailabilityRepository.save(entity);
+                });
+    }
+
+    private RoomUnavailabilityEntity createEntity(RoomUnavailabilityRequest request) {
+        validateDates(request.startAt(), request.endAt());
+
+        RoomEntity room = getRoomOrThrow(request.roomId());
+        requireAccess(room);
+
+        List<RoomUnavailabilityEntity> overlapping =
+                roomUnavailabilityRepository.findOverlappingPeriods(
+                        room.getId(),
+                        request.startAt(),
+                        request.endAt()
+                );
+
+        if (!overlapping.isEmpty()) {
+            throw new ConflictException(
+                    "Room already has an active repair period in this range"
+            );
+        }
+
+        boolean hasBlockingReservations =
+                reservationRepository.existsOverlappingReservation(
+                        room.getId(),
+                        request.startAt(),
+                        request.endAt(),
+                        List.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW)
+                );
+
+        if (hasBlockingReservations) {
+            throw new ConflictException(
+                    "Room is occupied by reservation in this period"
+            );
+        }
+
+        RoomUnavailabilityEntity entity = new RoomUnavailabilityEntity();
+        entity.setRoom(room);
+        entity.setStatus(request.status());
+        entity.setStartAt(request.startAt());
+        entity.setEndAt(request.endAt());
+        entity.setReason(request.reason().trim());
+        entity.setCreatedAt(LocalDateTime.now(clock));
+
+        RoomUnavailabilityEntity saved = roomUnavailabilityRepository.save(entity);
+
+        // Only reflect repair in room status when it is active now.
+        LocalDateTime now = LocalDateTime.now(clock);
+        boolean activeNow = !request.startAt().isAfter(now) && request.endAt().isAfter(now);
+        if (activeNow && (room.getStatus() == RoomStatus.AVAILABLE || room.getStatus() == RoomStatus.DIRTY)) {
+            room.setStatus(RoomStatus.CLEANING);
+            room.setClean(false);
+            roomRepository.save(room);
+        }
+
+        return saved;
+    }
+
+
+    private void validateDates(LocalDateTime startAt, LocalDateTime endAt) {
+        if (startAt == null || endAt == null) {
+            throw new ValidationException("startAt and endAt are required");
+        }
+
+        if (!startAt.isBefore(endAt)) {
+            throw new ValidationException("startAt must be before endAt");
+        }
+    }
+
+    private RoomEntity getRoomOrThrow(Long roomId) {
+        return roomRepository.findById(roomId)
+                .orElseThrow(() ->
+                        new NotFoundException(
+                                "Room with id: " + roomId + " not found"
+                        )
+                );
+    }
+
+    private void requireAccess(RoomEntity room) {
+        if (!hotelAccess.canAccessHotel(room.getHotel().getId())) {
             throw new ForbiddenException("No access to hotel");
         }
     }
+
+    private RoomUnavailabilityResponse toResponse(RoomUnavailabilityEntity entity) {
+        return new RoomUnavailabilityResponse(
+                entity.getId(),
+                entity.getRoom().getId(),
+                entity.getRoom().getRoomNumber(),
+                entity.getStatus(),
+                entity.getStartAt(),
+                entity.getEndAt(),
+                entity.getReason(),
+                entity.getCreatedAt(),
+                entity.getCompletedAt()
+        );
+    }
 }
+
+
+
+
+
+
+
