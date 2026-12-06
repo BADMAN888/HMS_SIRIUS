@@ -3,6 +3,7 @@ package com.sirius.sirius.security;
 import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.UnauthorizedException;
 import com.sirius.sirius.store.entity.UserEntity;
+import com.sirius.sirius.store.enums.Permission;
 import com.sirius.sirius.store.enums.Role;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -45,7 +46,9 @@ public class CurrentUser {
 
     public UserEntity requireUserManager(String unauthorizedMessage, String forbiddenMessage) {
         UserEntity user = get(unauthorizedMessage);
-        if (user.getRole() != Role.ADMIN && user.getRole() != Role.HOTEL_ADMIN) {
+        boolean hasPermission = user.getPermissions() != null
+                && user.getPermissions().contains(Permission.USERS_MANAGE);
+        if (user.getRole() != Role.ADMIN && user.getRole() != Role.HOTEL_ADMIN && !hasPermission) {
             throw new ForbiddenException(forbiddenMessage);
         }
         return user;

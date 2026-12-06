@@ -1,6 +1,8 @@
 package com.sirius.sirius.security;
 
 import com.sirius.sirius.store.entity.UserEntity;
+import com.sirius.sirius.store.enums.Permission;
+import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -10,6 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -17,7 +20,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -76,15 +82,22 @@ public class JwtFilter extends OncePerRequestFilter {
                 return;
             }
 
+            List<GrantedAuthority> authorities = new ArrayList<>();
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
+            Set<Permission> permissions = user.getRole() == Role.ADMIN
+                    ? EnumSet.allOf(Permission.class)
+                    : (user.getPermissions() != null && !user.getPermissions().isEmpty()
+                        ? user.getPermissions()
+                        : Permission.defaultForRole(user.getRole()));
+            for (Permission permission : permissions) {
+                authorities.add(new SimpleGrantedAuthority("PERM_" + permission.name()));
+            }
+
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
                             user,
                             null,
-                            List.of(
-                                    new SimpleGrantedAuthority(
-                                            "ROLE_" + user.getRole().name()
-                                    )
-                            )
+                            authorities
                     );
 
             SecurityContextHolder.getContext()

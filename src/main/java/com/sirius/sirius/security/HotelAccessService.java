@@ -6,6 +6,7 @@ import com.sirius.sirius.dto.PackageAccrualRequest;
 import com.sirius.sirius.dto.FolioRequest;
 import com.sirius.sirius.dto.CashRegisterRequest;
 import com.sirius.sirius.store.entity.UserEntity;
+import com.sirius.sirius.store.enums.Permission;
 import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -120,12 +121,22 @@ public class HotelAccessService {
         return user != null && user.getRole() != null && user.getRole() != Role.VIEWER;
     }
 
+    public boolean hasPermission(Permission permission) {
+        UserEntity user = currentUser.getOrNull();
+        if (user == null || permission == null) return false;
+        if (user.getRole() == Role.ADMIN) return true;
+        if (user.getPermissions() != null && !user.getPermissions().isEmpty()) {
+            return user.getPermissions().contains(permission);
+        }
+        return Permission.defaultForRole(user.getRole()).contains(permission);
+    }
+
     public boolean canManageUsers() {
-        return isAdmin() || isHotelAdmin();
+        return isAdmin() || isHotelAdmin() || hasPermission(Permission.USERS_MANAGE);
     }
 
     public boolean canManageHotelSettings(Long hotelId) {
-        return canAccessHotel(hotelId) && (isAdmin() || isHotelAdmin() || isManager());
+        return canAccessHotel(hotelId) && (isAdmin() || isHotelAdmin() || isManager() || hasPermission(Permission.HOTEL_SETTINGS_MANAGE));
     }
 
     public boolean isManager() {
@@ -139,13 +150,13 @@ public class HotelAccessService {
     }
 
     public boolean canAccessHousekeeping(Long hotelId) {
-        return canAccessHotel(hotelId) && isStaff();
+        return canAccessHotel(hotelId) && (isAdmin() || hasPermission(Permission.HOUSEKEEPING_ACCESS));
     }
 
     public boolean canViewAudit(Long hotelId) {
         if (isAdmin()) return true;
         if (hotelId == null) return false;
-        return canAccessHotel(hotelId) && (isAdmin() || isHotelAdmin() || isManager());
+        return canAccessHotel(hotelId) && (isAdmin() || isHotelAdmin() || isManager() || hasPermission(Permission.AUDIT_VIEW));
     }
 
     public boolean canAccessHotel(Long hotelId) {

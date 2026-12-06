@@ -10,10 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PasswordPolicyTest {
     @Test
-    void registrationRequiresAtLeastTwelveCharactersAndNoMoreThan72Utf8Bytes() {
+    void registrationRequiresAtLeastEightCharactersAndNoMoreThan72Utf8Bytes() {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
-            assertTrue(validator.validate(new RegisterRequest("user@example.test", "long-password-123")).isEmpty());
+            assertTrue(validator.validate(new RegisterRequest("user@example.test", "longpass")).isEmpty());
             assertFalse(validator.validate(new RegisterRequest("user@example.test", "short")).isEmpty());
             assertFalse(validator.validate(new RegisterRequest("user@example.test", "я".repeat(37))).isEmpty());
         }

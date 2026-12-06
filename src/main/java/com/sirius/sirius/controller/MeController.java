@@ -4,6 +4,8 @@ import com.sirius.sirius.dto.MeResponse;
 import com.sirius.sirius.dto.OwnPasswordChangeRequest;
 import com.sirius.sirius.service.auth.UserCredentialService;
 import com.sirius.sirius.store.entity.UserEntity;
+import com.sirius.sirius.store.enums.Permission;
+import com.sirius.sirius.store.enums.Role;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +17,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 @RestController
 @RequestMapping("/api/me")
 @RequiredArgsConstructor
@@ -24,6 +29,11 @@ public class MeController {
 
     @GetMapping
     public MeResponse me(@AuthenticationPrincipal UserEntity user) {
+        Set<Permission> effectivePermissions = user.getRole() == Role.ADMIN
+                ? EnumSet.allOf(Permission.class)
+                : (user.getPermissions() != null && !user.getPermissions().isEmpty()
+                    ? EnumSet.copyOf(user.getPermissions())
+                    : Permission.defaultForRole(user.getRole()));
         return new MeResponse(
                 user.getId(),
                 user.getFullName(),
@@ -31,7 +41,8 @@ public class MeController {
                 user.getRole(),
                 user.getHotel() == null ? null : user.getHotel().getId(),
                 user.isEnabled(),
-                user.getLastLoginAt()
+                user.getLastLoginAt(),
+                effectivePermissions
         );
     }
 

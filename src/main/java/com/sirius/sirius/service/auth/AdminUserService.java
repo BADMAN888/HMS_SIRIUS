@@ -10,6 +10,7 @@ import com.sirius.sirius.security.CurrentUser;
 import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
+import com.sirius.sirius.store.enums.Permission;
 import com.sirius.sirius.store.enums.Role;
 import com.sirius.sirius.store.repository.HotelRepository;
 import com.sirius.sirius.store.repository.RefreshTokenRepository;
@@ -56,6 +57,7 @@ public class AdminUserService {
         user.setRole(role);
         user.setHotel(hotel);
         user.setEnabled(true);
+        user.setPermissions(resolvePermissions(request.permissions(), role));
         return toResponse(userRepository.save(user));
     }
 
@@ -104,6 +106,11 @@ public class AdminUserService {
         target.setEmail(email);
         target.setRole(role);
         target.setEnabled(enabled);
+        if (request.permissions() != null) {
+            target.setPermissions(request.permissions().isEmpty()
+                    ? EnumSet.noneOf(Permission.class)
+                    : EnumSet.copyOf(request.permissions()));
+        }
         userRepository.save(target);
         if (!enabled) {
             refreshTokenRepository.revokeAllActiveByUserId(target.getId());
@@ -173,7 +180,9 @@ public class AdminUserService {
 
     private UserEntity requireUserManager() {
         UserEntity actor = currentUser.get("Потрібна авторизація");
-        if (actor.getRole() != Role.ADMIN && actor.getRole() != Role.HOTEL_ADMIN) {
+        if (actor.getRole() != Role.ADMIN
+                && actor.getRole() != Role.HOTEL_ADMIN
+                && !hotelAccess.hasPermission(Permission.USERS_MANAGE)) {
             throw new ForbiddenException("Доступ лише для адміністратора");
         }
         return actor;
@@ -221,6 +230,23 @@ public class AdminUserService {
         return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 
+    private Set<Permission> resolvePermissions(Set<Permission> requested, Role role) {
+        if (requested != null) {
+            return requested.isEmpty() ? EnumSet.noneOf(Permission.class) : EnumSet.copyOf(requested);
+        }
+        return Permission.defaultForRole(role);
+    }
+
+    private Set<Permission> effectivePermissions(UserEntity user) {
+        if (user.getRole() == Role.ADMIN) {
+            return EnumSet.allOf(Permission.class);
+        }
+        if (user.getPermissions() != null && !user.getPermissions().isEmpty()) {
+            return EnumSet.copyOf(user.getPermissions());
+        }
+        return Permission.defaultForRole(user.getRole());
+    }
+
     private AdminUserResponse toResponse(UserEntity user) {
         return new AdminUserResponse(
                 user.getId(),
@@ -229,7 +255,8 @@ public class AdminUserService {
                 user.getRole(),
                 user.getHotel() == null ? null : user.getHotel().getId(),
                 user.isEnabled(),
-                user.getLastLoginAt()
+                user.getLastLoginAt(),
+                effectivePermissions(user)
         );
     }
 }

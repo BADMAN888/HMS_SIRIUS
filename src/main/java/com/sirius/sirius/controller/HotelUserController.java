@@ -41,7 +41,8 @@ public class HotelUserController {
                 request.email(),
                 request.password(),
                 hotelId,
-                request.role()
+                request.role(),
+                request.permissions()
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createHotelUser(normalized));
     }

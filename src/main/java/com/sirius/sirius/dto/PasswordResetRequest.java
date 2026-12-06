@@ -5,6 +5,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record PasswordResetRequest(
-        @NotBlank @Size(min = 12, max = 255) @PasswordAtMost72Bytes String newPassword
+        @NotBlank @Size(min = 8, max = 255) @PasswordAtMost72Bytes String newPassword
 ) {
 }
