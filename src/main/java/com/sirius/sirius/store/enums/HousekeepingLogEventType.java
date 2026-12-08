@@ -1,0 +1,16 @@
+package com.sirius.sirius.store.enums;
+
+public enum HousekeepingLogEventType {
+    TASK_CREATED,
+    STAFF_ASSIGNED,
+    STAFF_REASSIGNED,
+    CLEANING_STARTED,
+    CLEANING_COMPLETED,
+    INSPECTION_APPROVED,
+    INSPECTION_REJECTED,
+    REWORK_STARTED,
+    PRIORITY_CHANGED,
+    NOTES_CHANGED,
+    CHECKLIST_UPDATED,
+    TASK_SKIPPED
+}

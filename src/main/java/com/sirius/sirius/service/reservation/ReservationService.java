@@ -20,7 +20,9 @@ import com.sirius.sirius.store.enums.ReservationStatus;
 import com.sirius.sirius.store.repository.ReservationRepository;
 import com.sirius.sirius.store.repository.RoomRepository;
 import com.sirius.sirius.security.HotelAccessService;
+import com.sirius.sirius.service.hotel.HousekeepingService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
@@ -50,6 +52,8 @@ public class ReservationService {
     private final ReservationValidationService validationService;
     private final ReservationIncludedBreakfastService includedBreakfastService;
     private final ReservationHistoryService historyService;
+    @Autowired(required = false)
+    private HousekeepingService housekeepingService;
     private final HotelAccessService hotelAccess;
 
     private final Clock clock;
@@ -276,6 +280,75 @@ public class ReservationService {
 
         includedBreakfastService.synchronize(reservation);
 
+        if (housekeepingService != null && room.getHotel() != null) {
+            Long hotelId = room.getHotel().getId();
+            housekeepingService.syncIfPlanExists(hotelId, reservation.getCheckIn().toLocalDate());
+            housekeepingService.syncIfPlanExists(hotelId, reservation.getCheckOut().toLocalDate());
+        }
+
+        return reservationMapper.toResponse(reservation);
+    }
+
+    public ReservationResponse changeRoom(Long id, Long roomId) {
+        if (!hotelAccess.canAccessReservation(id) || !hotelAccess.canAccessRoom(roomId)) {
+            throw new ForbiddenException("No access to reservation or target room");
+        }
+
+        ReservationEntity reservation = reservationRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new NotFoundException("Reservation not found with id: " + id));
+
+        if (reservation.getStatus() == ReservationStatus.CANCELLED
+                || reservation.getStatus() == ReservationStatus.NO_SHOW
+                || reservation.getStatus() == ReservationStatus.COMPLETED) {
+            throw new ConflictException("Reservation cannot be moved in status: " + reservation.getStatus());
+        }
+
+        if (reservation.isRoomLocked()) {
+            throw new ConflictException("Cannot move a room-locked reservation");
+        }
+
+        RoomEntity currentRoom = reservation.getRoom();
+        if (currentRoom != null && currentRoom.getId().equals(roomId)) {
+            return reservationMapper.toResponse(reservation);
+        }
+
+        RoomEntity targetRoom = roomRepository.findByIdForUpdate(roomId)
+                .orElseThrow(() -> new NotFoundException("Room not found with id: " + roomId));
+
+        if (currentRoom == null || currentRoom.getHotel() == null || targetRoom.getHotel() == null
+                || !currentRoom.getHotel().getId().equals(targetRoom.getHotel().getId())) {
+            throw new ForbiddenException("Target room does not belong to the reservation hotel");
+        }
+
+        availabilityService.validateForUpdate(
+                reservation.getId(),
+                targetRoom,
+                reservation.getRate(),
+                reservation.getAdults(),
+                reservation.getChildren(),
+                reservation.getCheckIn(),
+                reservation.getCheckOut(),
+                new ReservationAvailabilityOptions(true, false)
+        );
+
+        String previousRoomNumber = currentRoom.getRoomNumber();
+        reservation.setRoom(targetRoom);
+        reservationRepository.saveAndFlush(reservation);
+
+        historyService.record(
+                reservation,
+                "ROOM_CHANGED",
+                "room",
+                previousRoomNumber,
+                targetRoom.getRoomNumber()
+        );
+
+        if (housekeepingService != null) {
+            Long hotelId = targetRoom.getHotel().getId();
+            housekeepingService.syncIfPlanExists(hotelId, reservation.getCheckIn().toLocalDate());
+            housekeepingService.syncIfPlanExists(hotelId, reservation.getCheckOut().toLocalDate());
+        }
+
         return reservationMapper.toResponse(reservation);
     }
 
@@ -376,7 +449,7 @@ public class ReservationService {
             return existingName.trim();
         }
 
-        throw new ValidationException("ПІБ гостя є обов’язковим");
+        throw new ValidationException("РџР†Р‘ РіРѕСЃС‚СЏ С” РѕР±РѕРІвЂ™СЏР·РєРѕРІРёРј");
     }
 
     private String profileFullName(ProfileEntity profile) {

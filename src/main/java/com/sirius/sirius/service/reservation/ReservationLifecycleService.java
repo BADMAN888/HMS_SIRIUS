@@ -5,6 +5,8 @@ import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.service.billing.FolioService;
+import com.sirius.sirius.service.hotel.HousekeepingService;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.sirius.sirius.store.entity.billing.FolioEntity;
 import com.sirius.sirius.store.entity.hotel.RoomEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
@@ -39,6 +41,8 @@ public class ReservationLifecycleService {
     private final ReservationChargeRecalculationService chargeRecalculationService;
     private final Clock clock;
     private final HotelAccessService hotelAccess;
+    @Autowired(required = false)
+    private HousekeepingService housekeepingService;
 
     public void cancel(Long id) {
         cancel(id, null);
@@ -61,6 +65,11 @@ public class ReservationLifecycleService {
         historyService.record(reservation, "CANCELLED", "cancellationReason", null, reason);
 
         includedBreakfastService.cancelRemaining(reservation.getId());
+        if (housekeepingService != null && reservation.getRoom() != null) {
+            Long hotelId = reservation.getRoom().getHotel().getId();
+            housekeepingService.syncIfPlanExists(hotelId, reservation.getCheckIn().toLocalDate());
+            housekeepingService.syncIfPlanExists(hotelId, reservation.getCheckOut().toLocalDate());
+        }
     }
 
     public void checkIn(Long id) {
@@ -136,6 +145,9 @@ public class ReservationLifecycleService {
         includedBreakfastService.cancelRemaining(reservation.getId());
 
         closeSettledFolios(reservation);
+        if (housekeepingService != null) {
+            housekeepingService.syncAfterCheckOut(reservation);
+        }
     }
 
     public void noShow(Long id) {
@@ -161,6 +173,11 @@ public class ReservationLifecycleService {
         historyService.record(reservation, "NO_SHOW", "status", ReservationStatus.RESERVED, ReservationStatus.NO_SHOW);
 
         includedBreakfastService.cancelRemaining(reservation.getId());
+        if (housekeepingService != null && reservation.getRoom() != null) {
+            Long hotelId = reservation.getRoom().getHotel().getId();
+            housekeepingService.syncIfPlanExists(hotelId, reservation.getCheckIn().toLocalDate());
+            housekeepingService.syncIfPlanExists(hotelId, reservation.getCheckOut().toLocalDate());
+        }
     }
 
     private void closeSettledFolios(ReservationEntity reservation) {

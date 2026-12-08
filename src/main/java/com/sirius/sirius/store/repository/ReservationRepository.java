@@ -38,6 +38,8 @@ public interface ReservationRepository
 
     List<ReservationEntity> findByRoomId(Long roomId);
 
+    boolean existsByRoomIdAndStatus(Long roomId, ReservationStatus status);
+
     List<ReservationEntity> findByStatus(ReservationStatus status);
 
     Page<ReservationEntity> findByStatus(ReservationStatus status, Pageable pageable);

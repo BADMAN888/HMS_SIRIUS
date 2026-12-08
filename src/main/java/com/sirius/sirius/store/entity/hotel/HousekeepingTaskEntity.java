@@ -1,5 +1,6 @@
 package com.sirius.sirius.store.entity.hotel;
 
+import com.sirius.sirius.store.entity.UserEntity;
 import com.sirius.sirius.store.entity.reservation.ReservationEntity;
 import com.sirius.sirius.store.enums.HousekeepingTaskStatus;
 import com.sirius.sirius.store.enums.HousekeepingTaskType;
@@ -8,6 +9,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "housekeeping_tasks", uniqueConstraints = @UniqueConstraint(
@@ -52,8 +55,15 @@ public class HousekeepingTaskEntity {
     @Column(name = "attendant_number", nullable = false)
     int attendantNumber;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assigned_staff_id")
+    HousekeepingStaffEntity assignedStaff;
+
     @Column(nullable = false)
     int priority;
+
+    @Column(name = "manual_priority")
+    Integer manualPriority;
 
     @Column(name = "estimated_minutes", nullable = false)
     int estimatedMinutes;
@@ -61,6 +71,39 @@ public class HousekeepingTaskEntity {
     @Column(length = 500)
     String notes;
 
+    @Column(name = "started_at")
+    LocalDateTime startedAt;
+
+    @Column(name = "cleaned_at")
+    LocalDateTime cleanedAt;
+
+    @Column(name = "inspected_at")
+    LocalDateTime inspectedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cleaned_by_user_id")
+    UserEntity cleanedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "inspected_by_user_id")
+    UserEntity inspectedBy;
+
+    @Column(name = "inspection_notes", length = 500)
+    String inspectionNotes;
+
+    @Column(name = "rejection_reason", length = 500)
+    String rejectionReason;
+
+    @Column(name = "attempt_count", nullable = false)
+    int attemptCount = 1;
+
+    @Column(name = "due_at")
+    LocalDateTime dueAt;
+
     @Column(name = "completed_at")
     LocalDateTime completedAt;
+
+    @OneToMany(mappedBy = "task", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC, id ASC")
+    List<HousekeepingChecklistItemEntity> checklistItems = new ArrayList<>();
 }

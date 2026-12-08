@@ -153,6 +153,22 @@ public class HotelAccessService {
         return canAccessHotel(hotelId) && (isAdmin() || hasPermission(Permission.HOUSEKEEPING_ACCESS));
     }
 
+    public boolean canManageStaffOrSettings(Long hotelId) {
+        return canAccessHotel(hotelId) && (isAdmin() || isHotelAdmin() || isManager()
+                || hasPermission(Permission.HOTEL_SETTINGS_MANAGE)
+                || hasPermission(Permission.USERS_MANAGE));
+    }
+
+    public boolean canInspectHousekeeping(Long hotelId) {
+        UserEntity user = currentUser.getOrNull();
+        if (user == null || !canAccessHotel(hotelId)) return false;
+        if (isAdmin() || isHotelAdmin() || isManager()) return true;
+        if (user.getRole() == Role.HOUSEKEEPING) return false;
+        return hasPermission(Permission.HOTEL_SETTINGS_MANAGE)
+                || hasPermission(Permission.RESERVATIONS_MANAGE)
+                || user.getRole() == Role.RECEPTIONIST;
+    }
+
     public boolean canViewAudit(Long hotelId) {
         if (isAdmin()) return true;
         if (hotelId == null) return false;

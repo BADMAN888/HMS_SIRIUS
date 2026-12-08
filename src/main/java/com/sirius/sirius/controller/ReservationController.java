@@ -11,6 +11,7 @@ import com.sirius.sirius.dto.ReservationIncludedBreakfastServedRequest;
 import com.sirius.sirius.dto.ReservationRequest;
 import com.sirius.sirius.dto.ReservationCancelRequest;
 import com.sirius.sirius.dto.ReservationGuestsRequest;
+import com.sirius.sirius.dto.ReservationRoomChangeRequest;
 import com.sirius.sirius.dto.ReservationResponse;
 import com.sirius.sirius.dto.ReservationHistoryResponse;
 import com.sirius.sirius.service.reservation.ReservationHistoryService;
@@ -176,6 +177,17 @@ public class ReservationController {
     ) {
         return ResponseEntity.ok(
                 reservationService.update(id, request)
+        );
+    }
+
+    @PreAuthorize("@hotelAccess.canAccessReservation(#p0) and @hotelAccess.canAccessRoom(#p1.roomId())")
+    @PatchMapping("/{id}/room")
+    public ResponseEntity<ReservationResponse> changeRoom(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody ReservationRoomChangeRequest request
+    ) {
+        return ResponseEntity.ok(
+                reservationService.changeRoom(id, request.roomId())
         );
     }
 
