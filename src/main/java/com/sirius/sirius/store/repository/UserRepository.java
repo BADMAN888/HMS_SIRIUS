@@ -17,6 +17,9 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
     @EntityGraph(attributePaths = "hotel")
     Optional<UserEntity> findByEmailIgnoreCase(String email);
 
+    @EntityGraph(attributePaths = {"hotel", "permissions"})
+    Optional<UserEntity> findWithHotelAndPermissionsByEmailIgnoreCase(String email);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from UserEntity user where lower(user.email) = lower(:email)")
     Optional<UserEntity> findByEmailIgnoreCaseForUpdate(@Param("email") String email);

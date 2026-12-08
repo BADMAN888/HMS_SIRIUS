@@ -64,7 +64,7 @@ public class JwtFilter extends OncePerRequestFilter {
             String email = jwtService.extractEmail(token);
             Instant issuedAt = jwtService.extractIssuedAt(token);
 
-            UserEntity user = userRepository.findByEmailIgnoreCase(email)
+            UserEntity user = userRepository.findWithHotelAndPermissionsByEmailIgnoreCase(email)
                     .orElse(null);
 
             if (user == null || !user.isEnabled()

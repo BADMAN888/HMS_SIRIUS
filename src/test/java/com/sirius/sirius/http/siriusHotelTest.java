@@ -540,7 +540,10 @@ public class siriusHotelTest extends IntegrationTestBase {
     @Test
     @Order(16)
     void reservationLifecycle_checkInCheckOutCancelNoShow() throws Exception {
-        // reservation1: check-in, settle any outstanding balance, then check-out
+        // reservation1: ensure room is ready for check-in, then check-in, settle any outstanding balance, then check-out
+        mvc.perform(patch("/api/rooms/{id}/cleanliness", room101Id).header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"clean\":true}"))
+                .andExpect(status().isOk());
         mvc.perform(patch("/api/reservations/{id}/check-in", reservation1Id).header("Authorization", auth(adminToken)))
                 .andExpect(status().isNoContent());
 

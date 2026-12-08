@@ -53,12 +53,32 @@ class JwtFilterUserStateTest {
         assertEquals(200, invokeFilter(user));
     }
 
+    @Test
+    void authenticatesUserWithExplicitPermissions() throws Exception {
+        UserEntity user = new UserEntity();
+        user.setEmail("user@example.test");
+        user.setRole(Role.RECEPTIONIST);
+        user.setPermissions(java.util.EnumSet.of(com.sirius.sirius.store.enums.Permission.RESERVATIONS_VIEW));
+
+        assertEquals(200, invokeFilter(user));
+    }
+
+    @Test
+    void authenticatesUserWithNoPermissionsUsingRoleDefaults() throws Exception {
+        UserEntity user = new UserEntity();
+        user.setEmail("user@example.test");
+        user.setRole(Role.RECEPTIONIST);
+        user.setPermissions(java.util.EnumSet.noneOf(com.sirius.sirius.store.enums.Permission.class));
+
+        assertEquals(200, invokeFilter(user));
+    }
+
     private int invokeFilter(UserEntity user) throws Exception {
         String secret = Base64.getEncoder().encodeToString(new byte[32]);
         JwtService jwtService = new JwtService(secret, Duration.ofMinutes(15),
                 Clock.fixed(ISSUED_AT, ZoneOffset.UTC));
         UserRepository users = mock(UserRepository.class);
-        when(users.findByEmailIgnoreCase("user@example.test")).thenReturn(Optional.of(user));
+        when(users.findWithHotelAndPermissionsByEmailIgnoreCase("user@example.test")).thenReturn(Optional.of(user));
         JwtFilter filter = new JwtFilter(jwtService, users,
                 new SecurityErrorResponseWriter(new ObjectMapper()));
         MockHttpServletRequest request = new MockHttpServletRequest();
