@@ -40,6 +40,8 @@ app:
   time-zone: ${APP_TIME_ZONE:Europe/Kyiv}
 
   auth:
+    refresh-cookie-secure: ${APP_AUTH_REFRESH_COOKIE_SECURE:true}
+    refresh-cookie-same-site: ${APP_AUTH_REFRESH_COOKIE_SAME_SITE:Strict}
     self-registration-enabled: ${APP_SELF_REGISTRATION_ENABLED:false}
     max-failed-attempts: ${APP_AUTH_MAX_FAILED_ATTEMPTS:5}
     lockout-duration: ${APP_AUTH_LOCKOUT_DURATION:15m}

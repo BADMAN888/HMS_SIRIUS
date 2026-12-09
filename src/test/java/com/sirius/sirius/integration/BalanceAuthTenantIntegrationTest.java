@@ -60,13 +60,15 @@ class BalanceAuthTenantIntegrationTest extends IntegrationTestBase {
 
     @Test
     void refreshRotatesTokensAndFixedClockRejectsAnExpiredAccessToken() throws Exception {
-        var first = login(ADMIN_EMAIL, ADMIN_PASSWORD);
-        MvcResult refreshed = mvc.perform(post("/auth/refresh").contentType(APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"" + first.refreshToken() + "\"}"))
+        MvcResult login = mvc.perform(post("/auth/login").contentType(APPLICATION_JSON)
+                        .content("{\"email\":\"" + ADMIN_EMAIL + "\",\"password\":\"" + ADMIN_PASSWORD + "\"}"))
                 .andExpect(status().isOk()).andReturn();
-        var second = objectMapper.readValue(refreshed.getResponse().getContentAsString(),
-                com.sirius.sirius.dto.auth.AuthResponse.class);
-        assertThat(second.refreshToken()).isNotEqualTo(first.refreshToken());
+        String firstCookie = login.getResponse().getCookie("sirius_refresh").getValue();
+        MvcResult refreshed = mvc.perform(post("/auth/refresh").cookie(login.getResponse().getCookie("sirius_refresh"))
+                        .header("X-Refresh-Request", "1"))
+                .andExpect(status().isOk()).andReturn();
+        String secondCookie = refreshed.getResponse().getCookie("sirius_refresh").getValue();
+        assertThat(secondCookie).isNotEqualTo(firstCookie);
 
         Instant fixed = Instant.parse("2026-11-29T12:00:00Z");
         byte[] secret = java.util.Base64.getDecoder().decode("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");

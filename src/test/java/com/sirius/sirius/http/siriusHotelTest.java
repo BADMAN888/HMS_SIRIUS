@@ -130,9 +130,12 @@ public class siriusHotelTest extends IntegrationTestBase {
 
         assertThat(adminToken).isNotBlank();
 
+        MvcResult loggedIn = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + ADMIN_EMAIL + "\",\"password\":\"" + ADMIN_PASSWORD + "\"}"))
+                .andExpect(status().isOk()).andReturn();
         MvcResult refreshed = mvc.perform(post("/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"" + login(ADMIN_EMAIL, ADMIN_PASSWORD).refreshToken() + "\"}"))
+                        .cookie(loggedIn.getResponse().getCookie("sirius_refresh"))
+                        .header("X-Refresh-Request", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").exists())
                 .andReturn();
