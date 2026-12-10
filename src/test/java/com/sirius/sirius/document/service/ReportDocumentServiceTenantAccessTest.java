@@ -5,8 +5,11 @@ import com.sirius.sirius.document.model.DocumentFormat;
 import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.security.HotelAccessService;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.ResourceLoader;
 
+import javax.imageio.ImageIO;
+import java.io.ByteArrayInputStream;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +44,16 @@ class ReportDocumentServiceTenantAccessTest {
         var document = service.generate(request(1L), DocumentFormat.XLSX);
 
         assertThat(document.content()).isNotEmpty();
+    }
+
+    @Test
+    void rendersReportPreviewAsPngImage() throws Exception {
+        when(hotelAccess.canAccessHotel(1L)).thenReturn(true);
+        var previewService = new ReportDocumentService(new DefaultResourceLoader(), hotelAccess);
+
+        var preview = previewService.preview(request(1L));
+
+        assertThat(ImageIO.read(new ByteArrayInputStream(preview))).isNotNull();
     }
 
     private ReportDocumentRequest request(Long hotelId) {

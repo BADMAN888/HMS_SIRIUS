@@ -6,12 +6,15 @@ import com.sirius.sirius.document.model.DocumentFormat;
 import com.sirius.sirius.exception.ForbiddenException;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.security.HotelAccessService;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
+import org.apache.pdfbox.rendering.ImageType;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.IndexedColors;
@@ -29,6 +32,7 @@ import org.springframework.stereotype.Service;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import javax.imageio.ImageIO;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
@@ -72,7 +76,15 @@ public class ReportDocumentService {
     }
 
     public byte[] preview(ReportDocumentRequest request) {
-        return generate(request, DocumentFormat.PDF).content();
+        var pdf = generate(request, DocumentFormat.PDF);
+        try (var document = Loader.loadPDF(pdf.content());
+             var image = new ByteArrayOutputStream()) {
+            var firstPage = new PDFRenderer(document).renderImageWithDPI(0, 144, ImageType.RGB);
+            ImageIO.write(firstPage, "png", image);
+            return image.toByteArray();
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not render report preview", exception);
+        }
     }
 
     private byte[] generateXlsx(ReportDocumentRequest request) {

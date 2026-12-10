@@ -34,8 +34,8 @@ public class ReportDocumentController {
     @PreAuthorize("@hotelAccess.canAccessHotel(#p0.hotelId())")
     public ResponseEntity<byte[]> preview(@Valid @RequestBody ReportDocumentRequest request) {
         return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"hotel-report-preview.pdf\"")
+                .contentType(MediaType.IMAGE_PNG)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"hotel-report-preview.png\"")
                 .body(reportDocumentService.preview(request));
     }
 }

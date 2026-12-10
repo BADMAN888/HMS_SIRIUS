@@ -449,7 +449,7 @@ public class ReservationService {
             return existingName.trim();
         }
 
-        throw new ValidationException("РџР†Р‘ РіРѕСЃС‚СЏ С” РѕР±РѕРІвЂ™СЏР·РєРѕРІРёРј");
+        throw new ValidationException("ПІБ гостя є обов’язковим");
     }
 
     private String profileFullName(ProfileEntity profile) {

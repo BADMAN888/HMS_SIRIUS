@@ -53,11 +53,11 @@ public class PriceListService {
     public PriceListResponse create(PriceListRequest request) {
         requireHotelAccess(request.hotelId());
         HotelEntity hotel = hotelRepository.findById(request.hotelId())
-                .orElseThrow(() -> new NotFoundException("╨У╨╛╤В╨╡╨╗╤М ╨╜╨╡ ╨╖╨╜╨░╨╣╨┤╨╡╨╜╨╛: " + request.hotelId()));
+                .orElseThrow(() -> new NotFoundException("Готель не знайдено: " + request.hotelId()));
 
         String normalizedName = request.name().trim();
         if (priceListRepository.existsByHotelIdAndName(hotel.getId(), normalizedName)) {
-            throw new ConflictException("╨Я╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В ╨╖ ╨╜╨░╨╖╨▓╨╛╤О ┬л" + normalizedName + "┬╗ ╨▓╨╢╨╡ ╤Ц╤Б╨╜╤Г╤Ф ╤Г ╤Ж╤М╨╛╨╝╤Г ╨│╨╛╤В╨╡╨╗╤Ц");
+            throw new ConflictException("Прайскурант з назвою «" + normalizedName + "» вже існує у цьому готелі");
         }
 
         PriceListEntity entity = PriceListEntity.builder()
@@ -77,12 +77,12 @@ public class PriceListService {
         requireHotelAccess(request.hotelId());
 
         if (!entity.getHotel().getId().equals(request.hotelId())) {
-            throw new ValidationException("╨Э╨╡ ╨╝╨╛╨╢╨╜╨░ ╨╖╨╝╤Ц╨╜╨╕╤В╨╕ ╨│╨╛╤В╨╡╨╗╤М ╨┐╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В╨░");
+            throw new ValidationException("Не можна змінити готель прайскуранта");
         }
 
         String normalizedName = request.name().trim();
         if (priceListRepository.existsByHotelIdAndNameAndIdNot(entity.getHotel().getId(), normalizedName, id)) {
-            throw new ConflictException("╨Я╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В ╨╖ ╨╜╨░╨╖╨▓╨╛╤О ┬л" + normalizedName + "┬╗ ╨▓╨╢╨╡ ╤Ц╤Б╨╜╤Г╤Ф ╤Г ╤Ж╤М╨╛╨╝╤Г ╨│╨╛╤В╨╡╨╗╤Ц");
+            throw new ConflictException("Прайскурант з назвою «" + normalizedName + "» вже існує у цьому готелі");
         }
 
         entity.setName(normalizedName);
@@ -103,7 +103,7 @@ public class PriceListService {
         PriceListEntity source = findPriceList(id);
         String newName = request.name().trim();
         if (priceListRepository.existsByHotelIdAndName(source.getHotel().getId(), newName)) {
-            throw new ConflictException("╨Я╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В ╨╖ ╨╜╨░╨╖╨▓╨╛╤О ┬л" + newName + "┬╗ ╨▓╨╢╨╡ ╤Ц╤Б╨╜╤Г╤Ф ╤Г ╤Ж╤М╨╛╨╝╤Г ╨│╨╛╤В╨╡╨╗╤Ц");
+            throw new ConflictException("Прайскурант з назвою «" + newName + "» вже існує у цьому готелі");
         }
 
         BigDecimal newBase = adjustAmount(
@@ -145,7 +145,7 @@ public class PriceListService {
     public PriceListResponse adjustPrices(Long id, AdjustPriceListRequest request) {
         PriceListEntity entity = findPriceList(id);
         if (!request.includeBasePrice() && !request.includeItems()) {
-            throw new ValidationException("╨Ю╨▒╨╡╤А╤Ц╤В╤М ╤Е╨╛╤З╨░ ╨▒ ╨▒╨░╨╖╨╛╨▓╤Г ╤Ж╤Ц╨╜╤Г ╨░╨▒╨╛ ╨┐╨╛╤Б╨╗╤Г╨│╨╕ ╨┤╨╗╤П ╨║╨╛╤А╨╕╨│╤Г╨▓╨░╨╜╨╜╤П");
+            throw new ValidationException("Оберіть хоча б базову ціну або послуги для коригування");
         }
 
         if (request.includeBasePrice()) {
@@ -179,13 +179,13 @@ public class PriceListService {
     public PriceListItemResponse upsertItem(Long priceListId, PriceListItemRequest request) {
         PriceListEntity priceList = findPriceList(priceListId);
         FacilityEntity facility = facilityRepository.findById(request.facilityId())
-                .orElseThrow(() -> new NotFoundException("╨Я╨╛╤Б╨╗╤Г╨│╤Г ╨╜╨╡ ╨╖╨╜╨░╨╣╨┤╨╡╨╜╨╛: " + request.facilityId()));
+                .orElseThrow(() -> new NotFoundException("Послугу не знайдено: " + request.facilityId()));
 
         if (!facility.getHotel().getId().equals(priceList.getHotel().getId())) {
-            throw new ValidationException("╨Я╨╛╤Б╨╗╤Г╨│╨░ ╨╜╨░╨╗╨╡╨╢╨╕╤В╤М ╤Ц╨╜╤И╨╛╨╝╤Г ╨│╨╛╤В╨╡╨╗╤О");
+            throw new ValidationException("Послуга належить іншому готелю");
         }
         if (!facility.isActive()) {
-            throw new ConflictException("╨Э╨╡╨╝╨╛╨╢╨╗╨╕╨▓╨╛ ╨┤╨╛╨┤╨░╤В╨╕ ╨╜╨╡╨░╨║╤В╨╕╨▓╨╜╤Г ╨┐╨╛╤Б╨╗╤Г╨│╤Г ╨┤╨╛ ╨┐╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В╨░");
+            throw new ConflictException("Неможливо додати неактивну послугу до прайскуранта");
         }
 
         BigDecimal normalizedPrice = request.price().setScale(2, RoundingMode.HALF_UP);
@@ -220,13 +220,13 @@ public class PriceListService {
 
         Long rateHotelId = rate.getCategory().getHotel().getId();
         if (!priceList.getHotel().getId().equals(rateHotelId)) {
-            throw new ValidationException("╨Я╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В ╤Ц ╤В╨░╤А╨╕╤Д ╨╜╨░╨╗╨╡╨╢╨░╤В╤М ╤А╤Ц╨╖╨╜╨╕╨╝ ╨│╨╛╤В╨╡╨╗╤П╨╝");
+            throw new ValidationException("Прайскурант і тариф належать різним готелям");
         }
         if (!priceList.isActive()) {
-            throw new ConflictException("╨Э╨╡╨╝╨╛╨╢╨╗╨╕╨▓╨╛ ╨┐╤А╨╕╨▓тАЩ╤П╨╖╨░╤В╨╕ ╨╜╨╡╨░╨║╤В╨╕╨▓╨╜╨╕╨╣ ╨┐╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В ╨┤╨╛ ╤В╨░╤А╨╕╤Д╤Г");
+            throw new ConflictException("Неможливо прив’язати неактивний прайскурант до тарифу");
         }
         if (request.validTo() != null && request.validTo().isBefore(request.validFrom())) {
-            throw new ValidationException("╨Ф╨░╤В╨░ ╨╖╨░╨▓╨╡╤А╤И╨╡╨╜╨╜╤П ╨╜╨╡ ╨╝╨╛╨╢╨╡ ╨▒╤Г╤В╨╕ ╤А╨░╨╜╤Ц╤И╨╡ ╨┤╨░╤В╨╕ ╨┐╨╛╤З╨░╤В╨║╤Г");
+            throw new ValidationException("Дата завершення не може бути раніше дати початку");
         }
 
         int priority = request.priority() == null ? 0 : request.priority();
@@ -244,7 +244,7 @@ public class PriceListService {
             Set<Integer> otherDays = parseDays(other.getDaysOfWeek());
             if (!Collections.disjoint(requestedDays, otherDays)) {
                 throw new ConflictException(
-                        "╨Я╨╡╤А╤Ц╨╛╨┤ ╨┤╤Ц╤Ч ╤В╨░ ╨┤╨╜╤Ц ╤В╨╕╨╢╨╜╤П ╨┐╨╡╤А╨╡╤В╨╕╨╜╨░╤О╤В╤М╤Б╤П ╨╖ ╤Г╨╢╨╡ ╨┐╤А╨╕╨╖╨╜╨░╤З╨╡╨╜╨╕╨╝ ╨┐╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В╨╛╨╝ ╨╖ ╤В╨░╨║╨╕╨╝ ╤Б╨░╨╝╨╕╨╝ ╨┐╤А╤Ц╨╛╤А╨╕╤В╨╡╤В╨╛╨╝"
+                        "Період дії та дні тижня перетинаються з уже призначеним прайскурантом з таким самим пріоритетом"
                 );
             }
         }
@@ -264,9 +264,9 @@ public class PriceListService {
     public void removeRateAssignment(Long rateId, Long assignmentId) {
         findRate(rateId);
         RatePriceListEntity entity = ratePriceListRepository.findById(assignmentId)
-                .orElseThrow(() -> new NotFoundException("╨Я╤А╨╕╨▓тАЩ╤П╨╖╨║╤Г ╨┐╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В╨░ ╨╜╨╡ ╨╖╨╜╨░╨╣╨┤╨╡╨╜╨╛: " + assignmentId));
+                .orElseThrow(() -> new NotFoundException("Прив’язку прайскуранта не знайдено: " + assignmentId));
         if (!entity.getRate().getId().equals(rateId)) {
-            throw new ValidationException("╨Я╤А╨╕╨▓тАЩ╤П╨╖╨║╨░ ╨╜╨╡ ╨╜╨░╨╗╨╡╨╢╨╕╤В╤М ╨▓╨║╨░╨╖╨░╨╜╨╛╨╝╤Г ╤В╨░╤А╨╕╤Д╤Г");
+            throw new ValidationException("Прив’язка не належить вказаному тарифу");
         }
         ratePriceListRepository.delete(entity);
     }
@@ -275,11 +275,11 @@ public class PriceListService {
     public RateCalendarResponse getCalendar(Long hotelId, LocalDate from, LocalDate to) {
         requireHotelAccess(hotelId);
         if (from == null || to == null || to.isBefore(from)) {
-            throw new ValidationException("╨Т╨║╨░╨╢╤Ц╤В╤М ╨║╨╛╤А╨╡╨║╤В╨╜╨╕╨╣ ╨┤╤Ц╨░╨┐╨░╨╖╨╛╨╜ ╨┤╨░╤В ╨║╨░╨╗╨╡╨╜╨┤╨░╤А╤П");
+            throw new ValidationException("Вкажіть коректний діапазон дат календаря");
         }
         long days = ChronoUnit.DAYS.between(from, to) + 1;
         if (days > 93) {
-            throw new ValidationException("╨Я╨╡╤А╤Ц╨╛╨┤ ╨║╨░╨╗╨╡╨╜╨┤╨░╤А╤П ╨╜╨╡ ╨╝╨╛╨╢╨╡ ╨┐╨╡╤А╨╡╨▓╨╕╤Й╤Г╨▓╨░╤В╨╕ 93 ╨┤╨╜╤Ц");
+            throw new ValidationException("Період календаря не може перевищувати 93 дні");
         }
 
         List<LocalDate> dates = new ArrayList<>();
@@ -332,7 +332,7 @@ public class PriceListService {
                         cells.add(new RateCalendarResponse.RateCalendarCell(
                                 date,
                                 null,
-                                "╨а╨╡╨╖╨╡╤А╨▓╨╜╨░ ╤Ж╤Ц╨╜╨░",
+                                "Резервна ціна",
                                 fallback.get().getPrice(),
                                 -1,
                                 true
@@ -450,7 +450,7 @@ public class PriceListService {
         Set<Integer> result = new TreeSet<>();
         for (Integer d : days) {
             if (d == null || d < 1 || d > 7) {
-                throw new ValidationException("╨Ф╨╡╨╜╤М ╤В╨╕╨╢╨╜╤П ╨┐╨╛╨▓╨╕╨╜╨╡╨╜ ╨▒╤Г╤В╨╕ ╨▓╤Ц╨┤ 1 (╨Я╨╜) ╨┤╨╛ 7 (╨Э╨┤)");
+                throw new ValidationException("День тижня повинен бути від 1 (Пн) до 7 (Нд)");
             }
             result.add(d);
         }
@@ -477,21 +477,21 @@ public class PriceListService {
 
     private PriceListEntity findPriceList(Long id) {
         PriceListEntity entity = priceListRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("╨Я╤А╨░╨╣╤Б╨║╤Г╤А╨░╨╜╤В ╨╜╨╡ ╨╖╨╜╨░╨╣╨┤╨╡╨╜╨╛: " + id));
+                .orElseThrow(() -> new NotFoundException("Прайскурант не знайдено: " + id));
         requireHotelAccess(entity.getHotel().getId());
         return entity;
     }
 
     private RateEntity findRate(Long rateId) {
         RateEntity rate = rateRepository.findById(rateId)
-                .orElseThrow(() -> new NotFoundException("╨в╨░╤А╨╕╤Д ╨╜╨╡ ╨╖╨╜╨░╨╣╨┤╨╡╨╜╨╛: " + rateId));
+                .orElseThrow(() -> new NotFoundException("Тариф не знайдено: " + rateId));
         requireHotelAccess(rate.getCategory().getHotel().getId());
         return rate;
     }
 
     private void requireHotelAccess(Long hotelId) {
         if (!hotelAccess.canAccessHotel(hotelId)) {
-            throw new com.sirius.sirius.exception.ForbiddenException("╨Э╨╡╨╝╨░╤Ф ╨┤╨╛╤Б╤В╤Г╨┐╤Г ╨┤╨╛ ╨│╨╛╤В╨╡╨╗╤О: " + hotelId);
+            throw new com.sirius.sirius.exception.ForbiddenException("Немає доступу до готелю: " + hotelId);
         }
     }
 

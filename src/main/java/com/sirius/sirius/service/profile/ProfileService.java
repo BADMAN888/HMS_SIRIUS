@@ -103,11 +103,11 @@ public class ProfileService {
 
     @Transactional
     public ProfileResponse mergeProfiles(ProfileMergeRequest request) {
-        if (request.keepProfileId().equals(request.mergeProfileId())) throw new ForbiddenException("РћР±РµСЂС–С‚СЊ РґРІР° СЂС–Р·РЅС– РїСЂРѕС„Р°Р№Р»Рё");
+        if (request.keepProfileId().equals(request.mergeProfileId())) throw new ForbiddenException("Оберіть два різні профайли");
         ProfileEntity keep = findProfile(request.keepProfileId());
         ProfileEntity duplicate = findProfile(request.mergeProfileId());
         if (keep.getHotel() == null || duplicate.getHotel() == null || !keep.getHotel().getId().equals(duplicate.getHotel().getId())) {
-            throw new ForbiddenException("РћР±вЂ™С”РґРЅР°С‚Рё РјРѕР¶РЅР° Р»РёС€Рµ РїСЂРѕС„Р°Р№Р»Рё РѕРґРЅРѕРіРѕ РіРѕС‚РµР»СЋ");
+            throw new ForbiddenException("Об’єднати можна лише профайли одного готелю");
         }
         reservationsForMerge(duplicate.getId()).forEach(reservation -> {
             if (reservation.getPrimaryGuest() != null && reservation.getPrimaryGuest().getId().equals(duplicate.getId())) reservation.setPrimaryGuest(keep);
@@ -134,7 +134,7 @@ public class ProfileService {
     private Long resolveSearchHotel(Long requestedHotelId) {
         if (hotelAccess.isAdmin()) return requestedHotelId;
         Long currentHotelId = hotelAccess.currentHotelId();
-        if (currentHotelId == null || requestedHotelId != null && !currentHotelId.equals(requestedHotelId)) throw new ForbiddenException("РќРµРјР°С” РґРѕСЃС‚СѓРїСѓ РґРѕ РїСЂРѕС„Р°Р№Р»С–РІ С†СЊРѕРіРѕ РіРѕС‚РµР»СЋ");
+        if (currentHotelId == null || requestedHotelId != null && !currentHotelId.equals(requestedHotelId)) throw new ForbiddenException("Немає доступу до профайлів цього готелю");
         return currentHotelId;
     }
 
@@ -143,11 +143,11 @@ public class ProfileService {
     private static String similarityReason(ProfileEntity a, ProfileEntity b) {
         String aPhone = normalize(a.getPhoneNumber()), bPhone = normalize(b.getPhoneNumber());
         String aEmail = normalize(a.getEmail()), bEmail = normalize(b.getEmail());
-        if (!aPhone.isBlank() && aPhone.equals(bPhone)) return "РћРґРЅР°РєРѕРІРёР№ РЅРѕРјРµСЂ С‚РµР»РµС„РѕРЅСѓ";
-        if (!aEmail.isBlank() && aEmail.equals(bEmail)) return "РћРґРЅР°РєРѕРІР° РµР»РµРєС‚СЂРѕРЅРЅР° РїРѕС€С‚Р°";
+        if (!aPhone.isBlank() && aPhone.equals(bPhone)) return "Однаковий номер телефону";
+        if (!aEmail.isBlank() && aEmail.equals(bEmail)) return "Однакова електронна пошта";
         String aName = normalize(a.getFirstName()) + normalize(a.getLastName());
         String bName = normalize(b.getFirstName()) + normalize(b.getLastName());
-        if (aName.length() >= 5 && (aName.equals(bName) || editDistance(aName, bName) <= 2)) return "РЎС…РѕР¶С– С–РјвЂ™СЏ С‚Р° РїСЂС–Р·РІРёС‰Рµ";
+        if (aName.length() >= 5 && (aName.equals(bName) || editDistance(aName, bName) <= 2)) return "Схожі ім’я та прізвище";
         return null;
     }
     private static int editDistance(String a, String b) {
@@ -247,7 +247,7 @@ public class ProfileService {
                 );
         if (!hotelAccess.isAdmin()
                 && (profile.getHotel() == null || !hotelAccess.canAccessHotel(profile.getHotel().getId()))) {
-            throw new ForbiddenException("РќРµРјР°С” РґРѕСЃС‚СѓРїСѓ РґРѕ РїСЂРѕС„С–Р»СЋ РіРѕСЃС‚СЏ С†СЊРѕРіРѕ РіРѕС‚РµР»СЋ");
+            throw new ForbiddenException("Немає доступу до профілю гостя цього готелю");
         }
         return profile;
     }
@@ -256,13 +256,13 @@ public class ProfileService {
         if (hotelAccess.isAdmin() && requestedHotelId == null) return null;
         Long hotelId = hotelAccess.isAdmin() ? requestedHotelId : hotelAccess.currentHotelId();
         if (hotelId == null) {
-            throw new ForbiddenException("РџСЂРѕС„С–Р»СЊ РіРѕСЃС‚СЏ РјР°С” Р±СѓС‚Рё РїСЂРёРІ'СЏР·Р°РЅРёР№ РґРѕ РіРѕС‚РµР»СЋ");
+            throw new ForbiddenException("Профіль гостя має бути прив'язаний до готелю");
         }
         if (!hotelAccess.canAccessHotel(hotelId)) {
-            throw new ForbiddenException("РќРµРјР°С” РґРѕСЃС‚СѓРїСѓ РґРѕ РІРёР±СЂР°РЅРѕРіРѕ РіРѕС‚РµР»СЋ");
+            throw new ForbiddenException("Немає доступу до вибраного готелю");
         }
         return hotelRepository.findById(hotelId)
-                .orElseThrow(() -> new NotFoundException("Р“РѕС‚РµР»СЊ РЅРµ Р·РЅР°Р№РґРµРЅРѕ"));
+                .orElseThrow(() -> new NotFoundException("Готель не знайдено"));
     }
 
     private static final long MAX_PHOTO_BYTES = 5L * 1024 * 1024;
