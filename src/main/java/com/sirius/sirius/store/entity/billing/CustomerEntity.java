@@ -1,6 +1,7 @@
 package com.sirius.sirius.store.entity.billing;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.ConcreteProxy;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -12,6 +13,7 @@ import java.util.List;
 @Table(name = "customers")
 @Inheritance(strategy = InheritanceType.JOINED)
 @DiscriminatorColumn(name = "customer_type")
+@ConcreteProxy
 @Getter
 @Setter
 @NoArgsConstructor

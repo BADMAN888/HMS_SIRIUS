@@ -150,9 +150,10 @@ public class ReservationController {
     @GetMapping
     public ResponseEntity<List<ReservationResponse>> getAll(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "100") int size
+            @RequestParam(defaultValue = "100") int size,
+            @RequestParam(required = false) Long hotelId
     ) {
-        var result = reservationService.getAll(ApiPagination.request(page, size));
+        var result = reservationService.getAll(ApiPagination.request(page, size), hotelId);
         return ResponseEntity.ok().header("X-Total-Count", Long.toString(result.getTotalElements()))
                 .body(result.getContent());
     }

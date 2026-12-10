@@ -140,6 +140,18 @@ public class ReservationService {
 
     @Transactional(readOnly = true)
     public Page<ReservationResponse> getAll(Pageable pageable) {
+        return getAll(pageable, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ReservationResponse> getAll(Pageable pageable, Long requestedHotelId) {
+        if (requestedHotelId != null) {
+            if (!hotelAccess.canAccessHotel(requestedHotelId)) {
+                throw new ForbiddenException("No access to hotel");
+            }
+            return reservationRepository.findAllByRoom_Hotel_Id(requestedHotelId, pageable)
+                    .map(reservationMapper::toResponse);
+        }
         Long hotelId = hotelAccess.currentHotelId();
         Page<ReservationEntity> reservations = hotelAccess.isAdmin()
                 ? reservationRepository.findAll(pageable)
