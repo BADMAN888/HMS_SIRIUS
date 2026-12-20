@@ -15,6 +15,12 @@ import com.sirius.sirius.store.repository.ReservationRepository;
 import com.sirius.sirius.store.repository.ServiceComponentRepository;
 import com.sirius.sirius.store.enums.ComponentPriceSource;
 import com.sirius.sirius.store.enums.ComponentQuantityBasis;
+import com.sirius.sirius.store.enums.FacilityType;
+import com.sirius.sirius.store.entity.billing.PriceListEntity;
+import com.sirius.sirius.store.entity.billing.PriceListItemEntity;
+import com.sirius.sirius.store.entity.billing.RatePriceListEntity;
+import com.sirius.sirius.store.repository.PriceListItemRepository;
+import com.sirius.sirius.store.repository.RatePriceListRepository;
 import com.sirius.sirius.service.billing.FacilityPriceService;
 import com.sirius.sirius.service.billing.PriceService;
 import org.junit.jupiter.api.Test;
@@ -37,6 +43,53 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ReservationAccrualServiceCalculationTest {
+
+    @Test
+    void quoteChargesTaxOnlyWhenConfiguredAndMatchingTheGuestStatus() {
+        var reservations = mock(ReservationRepository.class);
+        var accruals = mock(AccrualRepository.class);
+        var facilities = mock(FacilityRepository.class);
+        var prices = mock(PriceService.class);
+        var facilityPrices = mock(FacilityPriceService.class);
+        var components = mock(ServiceComponentRepository.class);
+        var rates = mock(RateRepository.class);
+        var hotel = new HotelEntity();
+        hotel.setId(1L);
+        var category = new RoomCategoryEntity();
+        category.setHotel(hotel);
+        var rate = RateEntity.builder().id(7L).currency("UAH").category(category).build();
+        var lodging = FacilityEntity.builder().id(11L).name("Проживання").build();
+        var tax = FacilityEntity.builder().id(12L).name("Збір").type(FacilityType.TOURIST_TAX)
+                .taxStatus(TaxStatus.RESIDENT).build();
+        var lodgingComponent = ServiceComponentEntity.builder().id(20L).facility(lodging)
+                .priceSource(ComponentPriceSource.RATE_PRICE).quantityBasis(ComponentQuantityBasis.PER_NIGHT)
+                .multiplier(BigDecimal.ONE).build();
+        var taxComponent = ServiceComponentEntity.builder().id(21L).facility(tax)
+                .priceSource(ComponentPriceSource.FACILITY_PRICE).quantityBasis(ComponentQuantityBasis.PER_GUEST_PER_NIGHT)
+                .multiplier(BigDecimal.ONE).build();
+        when(rates.findById(7L)).thenReturn(Optional.of(rate));
+        when(components.findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(7L))
+                .thenReturn(List.of(lodgingComponent, taxComponent));
+        when(prices.getPriceAmountForDate(eq(7L), any(LocalDate.class))).thenReturn(new BigDecimal("1000"));
+        var assignments = mock(RatePriceListRepository.class);
+        var items = mock(PriceListItemRepository.class);
+        var list = PriceListEntity.builder().id(30L).basePrice(new BigDecimal("1000")).build();
+        var assignment = RatePriceListEntity.builder().priceList(list).daysOfWeek("1,2,3,4,5,6,7").build();
+        when(assignments.findApplicablePriceLists(eq(7L), any(LocalDate.class))).thenReturn(List.of(assignment));
+        when(items.findByPriceListIdAndFacilityId(30L, 12L))
+                .thenReturn(Optional.of(PriceListItemEntity.builder().price(new BigDecimal("25")).build()));
+        var service = new ReservationAccrualService(reservations, accruals, facilities, prices,
+                facilityPrices, components, rates, Clock.systemUTC(), assignments, items);
+        var from = LocalDate.of(2026, 12, 1);
+        var to = from.plusDays(2);
+
+        assertThat(service.quote(7L, from, to, 2, 0, TaxStatus.RESIDENT).total()).isEqualByComparingTo("2100");
+        assertThat(service.quote(7L, from, to, 2, 0, TaxStatus.EXEMPT).total()).isEqualByComparingTo("2000");
+        assertThat(service.quote(7L, from, to, 2, 0, TaxStatus.NON_RESIDENT).total()).isEqualByComparingTo("2000");
+        when(components.findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(7L))
+                .thenReturn(List.of(lodgingComponent));
+        assertThat(service.quote(7L, from, to, 2, 0, TaxStatus.RESIDENT).total()).isEqualByComparingTo("2000");
+    }
 
     @Test
     void quoteExpandsNightlyComponentAndLoadsItsChildrenOnlyOnce() {

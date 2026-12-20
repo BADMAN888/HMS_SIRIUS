@@ -58,9 +58,10 @@ public class RateController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkIn,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut,
             @RequestParam @Positive int adults,
-            @RequestParam @jakarta.validation.constraints.PositiveOrZero int children
+            @RequestParam @jakarta.validation.constraints.PositiveOrZero int children,
+            @RequestParam(defaultValue = "RESIDENT") com.sirius.sirius.store.enums.TaxStatus taxStatus
     ) {
-        return reservationAccrualService.quote(id, checkIn, checkOut, adults, children);
+        return reservationAccrualService.quote(id, checkIn, checkOut, adults, children, taxStatus);
     }
 
     @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessRate(#p0) and @hotelAccess.canAccessCategory(#p1.categoryId())")

@@ -122,8 +122,14 @@ public class ReservationAccrualService {
             int adults,
             int children
     ) {
+        return quote(rateId, checkIn, checkOut, adults, children, TaxStatus.RESIDENT);
+    }
+
+    @Transactional(readOnly = true)
+    public RateQuoteResponse quote(Long rateId, LocalDate checkIn, LocalDate checkOut,
+                                   int adults, int children, TaxStatus taxStatus) {
         if (checkIn == null || checkOut == null || !checkOut.isAfter(checkIn)
-                || adults < 1 || children < 0) {
+                || ChronoUnit.DAYS.between(checkIn, checkOut) > 366 || adults < 1 || children < 0) {
             throw new ValidationException("Вкажіть коректний період і кількість гостей для розрахунку тарифу");
         }
         RateEntity rate = rateRepository.findById(rateId)
@@ -137,6 +143,7 @@ public class ReservationAccrualService {
         estimate.setCheckOut(checkOut.atStartOfDay());
         estimate.setAdults(adults);
         estimate.setChildren(children);
+        estimate.setTaxStatus(taxStatus);
         List<ServiceComponentEntity> components = serviceComponentRepository
                 .findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(rateId);
         if (components.isEmpty()) {
@@ -232,15 +239,24 @@ public class ReservationAccrualService {
             Set<String> activeChargeNames
     ) {
         if (activeChargeNames.contains(name)) return;
-        BigDecimal price = priceService.getPriceAmountForDate(reservation.getRate().getId(), serviceDate)
-                .setScale(2, RoundingMode.HALF_UP);
-        accrualRepository.save(AccrualEntity.builder()
-                .hotel(reservation.getRoom().getHotel()).reservation(reservation)
-                .source(AccrualSource.AUTOMATIC).name(name)
-                .unitPrice(price).quantity(ONE_NIGHT).amount(price).serviceDate(serviceDate)
-                .accruedAt(LocalDateTime.now(clock)).build());
+        lodgingComponent(reservation);
+        List<AccrualEntity> rows = new ArrayList<>();
+        Map<Long, List<ServiceComponentEntity>> children = new HashMap<>();
+        for (ServiceComponentEntity component : serviceComponentRepository
+                .findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(reservation.getRate().getId())) {
+            if (component.getQuantityBasis() == ComponentQuantityBasis.PER_NIGHT
+                    || component.getQuantityBasis() == ComponentQuantityBasis.PER_GUEST_PER_NIGHT) {
+                expandComponent(reservation, component, component, serviceDate, serviceDate, BigDecimal.ONE,
+                        reservation.getAdults() + reservation.getChildren(), new HashSet<>(),
+                        LocalDateTime.now(clock), rows, children);
+            }
+        }
+        for (AccrualEntity row : rows) {
+            row.setName(row.getSourceRateComponent().getPriceSource() == ComponentPriceSource.RATE_PRICE
+                    ? name : name + " — " + row.getName());
+        }
+        accrualRepository.saveAll(rows);
         activeChargeNames.add(name);
-        addExtraTouristTax(reservation, serviceDate, name, activeChargeNames);
     }
 
     private void addSupplementalCharge(
@@ -260,22 +276,18 @@ public class ReservationAccrualService {
                         reservation.getRoom().getHotel().getId(),
                         type
                 )
-                .orElseGet(() -> facilityRepository.save(FacilityEntity.builder()
-                        .hotel(reservation.getRoom().getHotel())
-                        .name(name)
-                        .unit("послуга")
-                        .type(type)
-                        .active(true)
-                        .build()));
+                .orElseThrow(() -> new ConflictException("Налаштуйте послугу додаткового заїзду або виїзду"));
         LocalDate accommodationDate = type == FacilityType.LATE_CHECK_OUT
                 ? date.minusDays(1)
                 : date;
-        BigDecimal nightly = priceService.getPriceAmountForDate(
-                        reservation.getRate().getId(),
-                        accommodationDate
-                )
+        BigDecimal nightly = resolveComponentPrice(reservation, lodgingComponent(reservation), accommodationDate)
+                .orElseThrow(() -> new ConflictException("Не задано ціну проживання"))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal price = nightly.multiply(new BigDecimal("0.50"))
+        BigDecimal percent = type == FacilityType.EARLY_CHECK_IN
+                ? reservation.getRoom().getHotel().getEarlyCheckInFeePercent()
+                : reservation.getRoom().getHotel().getLateCheckOutFeePercent();
+        BigDecimal price = nightly.multiply(percent == null ? BigDecimal.ZERO : percent)
+                .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP)
                 .setScale(2, RoundingMode.HALF_UP);
         accrualRepository.save(AccrualEntity.builder()
                 .hotel(reservation.getRoom().getHotel()).reservation(reservation).facility(facility)
@@ -283,27 +295,12 @@ public class ReservationAccrualService {
                 .unitPrice(price).quantity(ONE_NIGHT).amount(price).serviceDate(date)
                 .accruedAt(LocalDateTime.now(clock)).build());
         activeChargeNames.add(name);
-        addExtraTouristTax(reservation, date, name, activeChargeNames);
     }
 
-    private void addExtraTouristTax(
-            ReservationEntity reservation,
-            LocalDate date,
-            String relatedChargeName,
-            Set<String> activeChargeNames
-    ) {
-        TaxStatus status = reservation.getTaxStatus() == null ? TaxStatus.RESIDENT : reservation.getTaxStatus();
-        if (status == TaxStatus.EXEMPT) return;
-        String taxName = "Додатковий туристичний збір — " + relatedChargeName;
-        if (activeChargeNames.contains(taxName)) return;
-        FacilityEntity tax = getTouristTaxFacility(reservation, status);
-        BigDecimal quantity = BigDecimal.valueOf(reservation.getAdults() + reservation.getChildren()).setScale(3, RoundingMode.UNNECESSARY);
-        BigDecimal unitPrice = facilityPriceService.getPriceForDate(tax.getId(), date).price().setScale(2, RoundingMode.HALF_UP);
-        BigDecimal amount = unitPrice.multiply(quantity).setScale(2, RoundingMode.HALF_UP);
-        accrualRepository.save(AccrualEntity.builder().hotel(reservation.getRoom().getHotel()).reservation(reservation)
-                .facility(tax).source(AccrualSource.AUTOMATIC).name(taxName).unitPrice(unitPrice)
-                .quantity(quantity).amount(amount).serviceDate(date).accruedAt(LocalDateTime.now(clock)).build());
-        activeChargeNames.add(taxName);
+    private ServiceComponentEntity lodgingComponent(ReservationEntity reservation) {
+        return serviceComponentRepository.findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(reservation.getRate().getId())
+                .stream().filter(c -> c.getPriceSource() == ComponentPriceSource.RATE_PRICE).findFirst()
+                .orElseThrow(() -> new ConflictException("Для додаткової ночі налаштуйте складову з базовою ціною тарифу"));
     }
 
     public void createFromDate(
@@ -385,10 +382,6 @@ public class ReservationAccrualService {
             throw new ConflictException("У тарифі немає оплачуваних складових для нарахування");
         }
 
-        accruals.addAll(
-                createTouristTaxAccruals(reservation, startDate)
-        );
-
         if (!accruals.isEmpty()) {
             accrualRepository.saveAll(accruals);
         }
@@ -426,6 +419,11 @@ public class ReservationAccrualService {
             List<AccrualEntity> accruals,
             Map<Long, List<ServiceComponentEntity>> childrenByFacility
     ) {
+        FacilityEntity facility = component.getFacility();
+        if (facility.getType() == FacilityType.TOURIST_TAX) {
+            TaxStatus status = reservation.getTaxStatus() == null ? TaxStatus.RESIDENT : reservation.getTaxStatus();
+            if (status == TaxStatus.EXEMPT || facility.getTaxStatus() != status) return;
+        }
         Long facilityId = component.getFacility().getId();
         if (!path.add(facilityId)) {
             throw new ConflictException("Цикл в складі пакетної послуги: " + facilityId);
@@ -504,6 +502,9 @@ public class ReservationAccrualService {
             ServiceComponentEntity component,
             LocalDate date
     ) {
+        if (component.getPriceSource() == ComponentPriceSource.LEGACY_FACILITY_PRICE) {
+            return Optional.of(facilityPriceService.getPriceForDate(component.getFacility().getId(), date).price());
+        }
         if (ratePriceListRepository != null && priceListItemRepository != null) {
             Optional<RatePriceListEntity> activeOpt = com.sirius.sirius.service.billing.PriceListService.pickBestAssignment(
                     ratePriceListRepository.findApplicablePriceLists(reservation.getRate().getId(), date), date
@@ -512,12 +513,22 @@ public class ReservationAccrualService {
                 PriceListEntity priceList = activeOpt.get().getPriceList();
                 return switch (component.getPriceSource()) {
                     case RATE_PRICE -> Optional.of(priceList.getBasePrice());
-                    case FACILITY_PRICE -> priceListItemRepository
-                            .findByPriceListIdAndFacilityId(priceList.getId(), component.getFacility().getId())
-                            .map(PriceListItemEntity::getPrice);
+                    case FACILITY_PRICE -> {
+                        Optional<BigDecimal> price = priceListItemRepository
+                                .findByPriceListIdAndFacilityId(priceList.getId(), component.getFacility().getId())
+                                .map(PriceListItemEntity::getPrice);
+                        if (price.isEmpty() && component.getFacility().getType() == FacilityType.TOURIST_TAX) {
+                            throw new ConflictException("У прайскуранті не задано ціну туристичного збору");
+                        }
+                        yield price;
+                    }
+                    case LEGACY_FACILITY_PRICE -> throw new IllegalStateException("Legacy price already resolved");
                     case NONE -> throw new ConflictException("У складової без ціни не налаштовано дочірніх послуг");
                 };
             }
+        }
+        if (component.getFacility().getType() == FacilityType.TOURIST_TAX) {
+            throw new ConflictException("Для туристичного збору призначте прайскурант на дату " + date);
         }
         return Optional.of(componentPrice(reservation, component, date));
     }
@@ -531,104 +542,10 @@ public class ReservationAccrualService {
             case RATE_PRICE -> priceService.getPriceAmountForDate(reservation.getRate().getId(), date);
             case FACILITY_PRICE -> facilityPriceService
                     .getPriceForDate(component.getFacility().getId(), date).price();
+            case LEGACY_FACILITY_PRICE -> facilityPriceService
+                    .getPriceForDate(component.getFacility().getId(), date).price();
             case NONE -> throw new ConflictException("У складової без ціни не налаштовано дочірніх послуг");
         };
-    }
-
-    private List<AccrualEntity> createTouristTaxAccruals(
-            ReservationEntity reservation,
-            LocalDate startDate
-    ) {
-        TaxStatus taxStatus = reservation.getTaxStatus() == null
-                ? TaxStatus.RESIDENT
-                : reservation.getTaxStatus();
-
-        if (taxStatus == TaxStatus.EXEMPT) {
-            return List.of();
-        }
-
-        int peopleCount = reservation.getAdults() + reservation.getChildren();
-
-        if (peopleCount <= 0) {
-            return List.of();
-        }
-
-        FacilityEntity facility = getTouristTaxFacility(
-                reservation,
-                taxStatus
-        );
-
-        BigDecimal quantity = BigDecimal.valueOf(peopleCount)
-                .setScale(3, RoundingMode.UNNECESSARY);
-
-        LocalDate checkOut = reservation.getCheckOut().toLocalDate();
-
-        List<AccrualEntity> accruals = new ArrayList<>();
-        LocalDateTime accruedAt = LocalDateTime.now(clock);
-
-        for (LocalDate serviceDate = startDate;
-             serviceDate.isBefore(checkOut);
-             serviceDate = serviceDate.plusDays(1)) {
-
-            BigDecimal unitPrice = facilityPriceService
-                    .getPriceForDate(facility.getId(), serviceDate)
-                    .price();
-
-            if (unitPrice == null || unitPrice.signum() <= 0) {
-                throw new ConflictException(
-                        "Tourist tax price configuration is invalid"
-                );
-            }
-
-            unitPrice = unitPrice.setScale(
-                    2,
-                    RoundingMode.HALF_UP
-            );
-
-            BigDecimal amount = unitPrice
-                    .multiply(quantity)
-                    .setScale(2, RoundingMode.HALF_UP);
-
-            AccrualEntity accrual = AccrualEntity.builder()
-                    .hotel(reservation.getRoom().getHotel())
-                    .reservation(reservation)
-                    .folio(null)
-                    .facility(facility)
-                    .source(AccrualSource.AUTOMATIC)
-                    .name(facility.getName())
-                    .unitPrice(unitPrice)
-                    .quantity(quantity)
-                    .amount(amount)
-                    .serviceDate(serviceDate)
-                    .accruedAt(accruedAt)
-                    .build();
-
-            accruals.add(accrual);
-        }
-
-        return accruals;
-    }
-
-    private FacilityEntity getTouristTaxFacility(
-            ReservationEntity reservation,
-            TaxStatus taxStatus
-    ) {
-        Long hotelId = reservation.getRoom()
-                .getHotel()
-                .getId();
-
-        return facilityRepository
-                .findByHotelIdAndTypeAndTaxStatusAndActiveTrue(
-                        hotelId,
-                        FacilityType.TOURIST_TAX,
-                        taxStatus
-                )
-                .orElseThrow(() ->
-                        new NotFoundException(
-                                "Для готелю не налаштована активна послуга туристичного збору: "
-                                        + taxStatus
-                        )
-                );
     }
 
     private boolean isCurrentAutomaticAccrual(

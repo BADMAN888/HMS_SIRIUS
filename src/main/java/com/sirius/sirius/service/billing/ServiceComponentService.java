@@ -110,8 +110,17 @@ public class ServiceComponentService {
         if (!facility.isActive()) {
             throw new ValidationException("Не можна додати неактивну послугу до складу пакета");
         }
-        if (facility.getType() == FacilityType.TOURIST_TAX) {
-            throw new ValidationException("Туристичний збір нараховується окремо й не додається до тарифного пакета");
+        if (facility.getType() == FacilityType.TOURIST_TAX
+                && request.priceSource() != ComponentPriceSource.FACILITY_PRICE
+                && request.priceSource() != ComponentPriceSource.LEGACY_FACILITY_PRICE) {
+            throw new ValidationException("Для туристичного збору оберіть ціну послуги");
+        }
+        if (facility.getType() == FacilityType.TOURIST_TAX && !hasRate) {
+            throw new ValidationException("Туристичний збір налаштовується у складі тарифу");
+        }
+        if (request.priceSource() == ComponentPriceSource.LEGACY_FACILITY_PRICE
+                && facility.getType() != FacilityType.TOURIST_TAX) {
+            throw new ValidationException("Стара ціна за датою доступна лише для перенесеного туристичного збору");
         }
 
         if (hasRate) {
@@ -161,12 +170,6 @@ public class ServiceComponentService {
         if (request.priceSource() == ComponentPriceSource.RATE_PRICE
                 && (!hasRate || hasChildren)) {
             throw new ValidationException("RATE_PRICE можна застосовувати лише до простої складової тарифу");
-        }
-        if (facility.getType() == FacilityType.BREAKFAST
-                && (request.priceSource() != ComponentPriceSource.FACILITY_PRICE
-                || request.quantityBasis() != ComponentQuantityBasis.PER_GUEST_PER_NIGHT
-                || request.multiplier().stripTrailingZeros().scale() > 0)) {
-            throw new ValidationException("Сніданок повинен мати власну ціну, цілу кількість і облік на гостя за ніч");
         }
     }
 

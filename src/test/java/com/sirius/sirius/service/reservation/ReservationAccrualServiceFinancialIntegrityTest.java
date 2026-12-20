@@ -159,6 +159,12 @@ class ReservationAccrualServiceFinancialIntegrityTest {
         });
         when(facilityRepository.findByHotelIdAndTypeAndActiveTrue(1L, FacilityType.EARLY_CHECK_IN))
                 .thenReturn(Optional.of(earlyCheckIn));
+        var lodging = FacilityEntity.builder().id(11L).name("Проживання").build();
+        var component = ServiceComponentEntity.builder().id(20L).facility(lodging)
+                .priceSource(ComponentPriceSource.RATE_PRICE).quantityBasis(ComponentQuantityBasis.PER_NIGHT)
+                .multiplier(BigDecimal.ONE).build();
+        when(componentRepository.findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(7L))
+                .thenReturn(List.of(component));
         when(priceService.getPriceAmountForDate(eq(7L), any(LocalDate.class)))
                 .thenReturn(new BigDecimal("100.00"));
 
