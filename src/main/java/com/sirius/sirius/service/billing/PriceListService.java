@@ -35,6 +35,7 @@ public class PriceListService {
     private final FacilityRepository facilityRepository;
     private final RateRepository rateRepository;
     private final HotelAccessService hotelAccess;
+    private final PriceService priceService;
 
     @Transactional(readOnly = true)
     public List<PriceListResponse> getAllByHotel(Long hotelId) {
@@ -65,7 +66,6 @@ public class PriceListService {
                 .name(normalizedName)
                 .description(request.description() == null ? null : request.description().trim())
                 .currency(request.currency().trim().toUpperCase())
-                .basePrice(request.basePrice().setScale(2, RoundingMode.HALF_UP))
                 .active(request.active())
                 .build();
 
@@ -88,7 +88,6 @@ public class PriceListService {
         entity.setName(normalizedName);
         entity.setDescription(request.description() == null ? null : request.description().trim());
         entity.setCurrency(request.currency().trim().toUpperCase());
-        entity.setBasePrice(request.basePrice().setScale(2, RoundingMode.HALF_UP));
         entity.setActive(request.active());
 
         return toResponse(priceListRepository.save(entity));
@@ -106,7 +105,7 @@ public class PriceListService {
             throw new ConflictException("Прайскурант з назвою «" + newName + "» вже існує у цьому готелі");
         }
 
-        BigDecimal newBase = adjustAmount(
+        BigDecimal newBase = source.getBasePrice() == null ? null : adjustAmount(
                 source.getBasePrice(),
                 request.percentDelta(),
                 request.fixedDelta(),
@@ -148,7 +147,7 @@ public class PriceListService {
             throw new ValidationException("Оберіть хоча б базову ціну або послуги для коригування");
         }
 
-        if (request.includeBasePrice()) {
+        if (request.includeBasePrice() && entity.getBasePrice() != null) {
             entity.setBasePrice(adjustAmount(
                     entity.getBasePrice(),
                     request.percentDelta(),
@@ -198,6 +197,18 @@ public class PriceListService {
         item.setPrice(normalizedPrice);
 
         return toItemResponse(priceListItemRepository.save(item));
+    }
+
+    public PriceListResponse bulkUpdateItems(Long priceListId, BulkPriceListItemsRequest request) {
+        PriceListEntity priceList = findPriceList(priceListId);
+
+        if (request.items() != null) {
+            for (PriceListItemRequest itemReq : request.items()) {
+                upsertItem(priceListId, itemReq);
+            }
+        }
+
+        return toResponse(priceList);
     }
 
     public void removeItem(Long priceListId, Long facilityId) {
@@ -319,7 +330,7 @@ public class PriceListService {
                             date,
                             pl.getId(),
                             pl.getName(),
-                            pl.getBasePrice(),
+                            priceService.accommodationPrice(rate.getId(), pl).orElse(null),
                             rpl.getPriority(),
                             false
                     ));
@@ -539,7 +550,7 @@ public class PriceListService {
                 pl.getId(),
                 pl.getName(),
                 pl.getCurrency(),
-                pl.getBasePrice(),
+                priceService.accommodationPrice(assignment.getRate().getId(), pl).orElse(null),
                 itemCount,
                 assignment.getValidFrom(),
                 assignment.getValidTo(),

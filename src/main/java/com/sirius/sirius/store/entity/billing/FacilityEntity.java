@@ -3,24 +3,13 @@ package com.sirius.sirius.store.entity.billing;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.enums.FacilityType;
 import com.sirius.sirius.store.enums.TaxStatus;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import com.sirius.sirius.store.enums.ServiceCategory;
+import jakarta.persistence.*;
+import lombok.*;
 import lombok.experimental.FieldDefaults;
+
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "facilities")
@@ -56,6 +45,24 @@ public class FacilityEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "tax_status", length = 30)
     TaxStatus taxStatus;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "service_category", length = 40)
+    ServiceCategory category;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "facility_tax_rates",
+            joinColumns = @JoinColumn(name = "facility_id"),
+            inverseJoinColumns = @JoinColumn(name = "tax_rate_id")
+    )
+    @Builder.Default
+    Set<TaxRateEntity> taxRates = new HashSet<>();
+
+    public boolean isTouristTax() {
+        return type == FacilityType.TOURIST_TAX
+                || (type == FacilityType.TAX && (taxStatus == TaxStatus.RESIDENT || taxStatus == TaxStatus.NON_RESIDENT));
+    }
 
     @Column(nullable = false)
     boolean active;

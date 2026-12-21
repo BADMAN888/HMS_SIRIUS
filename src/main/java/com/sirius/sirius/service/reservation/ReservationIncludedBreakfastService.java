@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -173,11 +174,13 @@ public class ReservationIncludedBreakfastService {
     private Map<LocalDate, Integer> includedBreakfastsByDate(ReservationEntity reservation) {
         Set<LocalDate> dates = getServiceDates(reservation);
         Map<LocalDate, Integer> quantities = new HashMap<>();
-        int guestCount = reservation.getAdults() + reservation.getChildren();
         List<ServiceComponentEntity> components = componentRepository
                 .findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(reservation.getRate().getId());
         for (ServiceComponentEntity component : components) {
-            collectBreakfasts(component, new HashSet<>(), quantities, dates, guestCount);
+            for (LocalDate date : dates) {
+                collectBreakfasts(component, new HashSet<>(), quantities, date,
+                        reservation.getCheckIn().toLocalDate(), reservation, BigDecimal.ONE);
+            }
         }
         return quantities;
     }
@@ -186,24 +189,30 @@ public class ReservationIncludedBreakfastService {
             ServiceComponentEntity component,
             Set<Long> path,
             Map<LocalDate, Integer> quantities,
-            Set<LocalDate> dates,
-            int guestCount
+            LocalDate date,
+            LocalDate firstDate,
+            ReservationEntity reservation,
+            BigDecimal parentQuantity
     ) {
-        if (!component.isIncluded()) {
+        if (!component.isIncluded() || (!ComponentQuantityCalculator.isNightly(component.getQuantityBasis()) && !date.equals(firstDate))) {
             return;
         }
+        BigDecimal quantity = ComponentQuantityCalculator.quantity(component.getQuantityBasis(), component.getMultiplier(),
+                reservation.getAdults(), reservation.getChildren(), parentQuantity);
         Long facilityId = component.getFacility().getId();
         if (!path.add(facilityId)) {
             throw new ConflictException("Cycle in included service package");
         }
-        if (component.isIncluded() && component.getFacility().getType() == FacilityType.BREAKFAST
-                && component.getQuantityBasis() == ComponentQuantityBasis.PER_GUEST_PER_NIGHT) {
-            int quantity = component.getMultiplier().intValueExact() * guestCount;
-            dates.forEach(date -> quantities.merge(date, quantity, Integer::sum));
+        if (component.getFacility().getType() == FacilityType.BREAKFAST && quantity.signum() > 0) {
+            try {
+                quantities.merge(date, quantity.intValueExact(), Math::addExact);
+            } catch (ArithmeticException exception) {
+                throw new ValidationException("Кількість включених сніданків має бути цілим числом");
+            }
         }
         for (ServiceComponentEntity child : componentRepository
                 .findAllByParentFacilityIdAndActiveTrueOrderBySortOrderAscIdAsc(facilityId)) {
-            collectBreakfasts(child, new HashSet<>(path), quantities, dates, guestCount);
+            collectBreakfasts(child, new HashSet<>(path), quantities, date, firstDate, reservation, quantity);
         }
     }
 

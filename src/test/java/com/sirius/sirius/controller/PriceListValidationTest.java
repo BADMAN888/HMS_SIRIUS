@@ -32,11 +32,16 @@ class PriceListValidationTest {
     }
 
     @Test
+    void createDoesNotRequireBasePrice() {
+        assertThat(validator.validate(new PriceListRequest(1L, "Літній", null, "UAH", true))).isEmpty();
+    }
+
+    @Test
     void createRejectsInvalidCurrencyAndMissingHotel() {
-        PriceListRequest req = new PriceListRequest(null, "  ", "d", "UA", new BigDecimal("0"), true);
+        PriceListRequest req = new PriceListRequest(null, "  ", "d", "UA", true);
         Set<ConstraintViolation<PriceListRequest>> violations = validator.validate(req);
         assertThat(violations).extracting(v -> v.getPropertyPath().toString())
-                .contains("hotelId", "name", "currency", "basePrice");
+                .contains("hotelId", "name", "currency");
     }
 
     @Test

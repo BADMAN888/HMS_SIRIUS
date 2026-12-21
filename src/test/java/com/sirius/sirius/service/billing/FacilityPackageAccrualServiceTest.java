@@ -68,7 +68,8 @@ class FacilityPackageAccrualServiceTest {
                     facilityPriceService,
                     accrualMapper,
                     Clock.systemUTC(),
-                    idempotencyService
+                    idempotencyService,
+                    new TaxCalculationService()
             );
 
     @Test

@@ -68,6 +68,15 @@ public class PriceListController {
     }
 
     @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessPriceList(#p0)")
+    @PutMapping("/price-lists/{id}/items/bulk")
+    public PriceListResponse bulkUpdateItems(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody BulkPriceListItemsRequest request
+    ) {
+        return priceListService.bulkUpdateItems(id, request);
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','HOTEL_ADMIN') and @hotelAccess.canAccessPriceList(#p0)")
     @DeleteMapping("/price-lists/{id}/items/{facilityId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeItem(

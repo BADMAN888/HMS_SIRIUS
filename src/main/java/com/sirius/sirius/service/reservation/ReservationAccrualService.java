@@ -8,6 +8,8 @@ import com.sirius.sirius.dto.RateQuoteItem;
 import com.sirius.sirius.dto.RateQuoteResponse;
 import com.sirius.sirius.service.billing.FacilityPriceService;
 import com.sirius.sirius.service.billing.PriceService;
+import com.sirius.sirius.service.billing.TaxCalculationService;
+import com.sirius.sirius.service.billing.TouristTaxRuleService;
 import com.sirius.sirius.store.entity.billing.AccrualEntity;
 import com.sirius.sirius.store.entity.billing.FacilityEntity;
 import com.sirius.sirius.store.entity.billing.PriceListEntity;
@@ -64,6 +66,20 @@ public class ReservationAccrualService {
     private final Clock clock;
     private final RatePriceListRepository ratePriceListRepository;
     private final PriceListItemRepository priceListItemRepository;
+    private TaxCalculationService taxCalculationService = new TaxCalculationService();
+    private TouristTaxRuleService touristTaxRules;
+
+    @Autowired(required = false)
+    public void setTouristTaxRules(TouristTaxRuleService touristTaxRules) {
+        this.touristTaxRules = touristTaxRules;
+    }
+
+    @Autowired(required = false)
+    public void setTaxCalculationService(TaxCalculationService taxCalculationService) {
+        if (taxCalculationService != null) {
+            this.taxCalculationService = taxCalculationService;
+        }
+    }
 
     public ReservationAccrualService(
             ReservationRepository reservationRepository,
@@ -244,15 +260,15 @@ public class ReservationAccrualService {
         Map<Long, List<ServiceComponentEntity>> children = new HashMap<>();
         for (ServiceComponentEntity component : serviceComponentRepository
                 .findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(reservation.getRate().getId())) {
-            if (component.getQuantityBasis() == ComponentQuantityBasis.PER_NIGHT
-                    || component.getQuantityBasis() == ComponentQuantityBasis.PER_GUEST_PER_NIGHT) {
+            if (ComponentQuantityCalculator.isNightly(component.getQuantityBasis())) {
                 expandComponent(reservation, component, component, serviceDate, serviceDate, BigDecimal.ONE,
                         reservation.getAdults() + reservation.getChildren(), new HashSet<>(),
                         LocalDateTime.now(clock), rows, children);
             }
         }
         for (AccrualEntity row : rows) {
-            row.setName(row.getSourceRateComponent().getPriceSource() == ComponentPriceSource.RATE_PRICE
+            row.setName(row.getFacility().getType() == FacilityType.ACCOMMODATION
+                    || row.getSourceRateComponent().getPriceSource() == ComponentPriceSource.RATE_PRICE
                     ? name : name + " — " + row.getName());
         }
         accrualRepository.saveAll(rows);
@@ -289,18 +305,21 @@ public class ReservationAccrualService {
         BigDecimal price = nightly.multiply(percent == null ? BigDecimal.ZERO : percent)
                 .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP)
                 .setScale(2, RoundingMode.HALF_UP);
-        accrualRepository.save(AccrualEntity.builder()
+        AccrualEntity accrual = AccrualEntity.builder()
                 .hotel(reservation.getRoom().getHotel()).reservation(reservation).facility(facility)
                 .source(AccrualSource.AUTOMATIC).name(name)
                 .unitPrice(price).quantity(ONE_NIGHT).amount(price).serviceDate(date)
-                .accruedAt(LocalDateTime.now(clock)).build());
+                .accruedAt(LocalDateTime.now(clock)).build();
+        taxCalculationService.applyTaxes(accrual, facility, null);
+        accrualRepository.save(accrual);
         activeChargeNames.add(name);
     }
 
     private ServiceComponentEntity lodgingComponent(ReservationEntity reservation) {
         return serviceComponentRepository.findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(reservation.getRate().getId())
-                .stream().filter(c -> c.getPriceSource() == ComponentPriceSource.RATE_PRICE).findFirst()
-                .orElseThrow(() -> new ConflictException("Для додаткової ночі налаштуйте складову з базовою ціною тарифу"));
+                .stream().filter(c -> c.getFacility().getType() == FacilityType.ACCOMMODATION
+                        || c.getPriceSource() == ComponentPriceSource.RATE_PRICE).findFirst()
+                .orElseThrow(() -> new ConflictException("Додайте до тарифу послугу типу «Проживання»"));
     }
 
     public void createFromDate(
@@ -403,6 +422,7 @@ public class ReservationAccrualService {
                         guests, new HashSet<>(), accruedAt, accruals, childrenByFacility);
             }
         }
+        if (touristTaxRules != null) accruals.addAll(touristTaxRules.calculate(reservation, startDate, accruals));
         return accruals;
     }
 
@@ -419,8 +439,9 @@ public class ReservationAccrualService {
             List<AccrualEntity> accruals,
             Map<Long, List<ServiceComponentEntity>> childrenByFacility
     ) {
+        if (!ComponentQuantityCalculator.isNightly(component.getQuantityBasis()) && !date.equals(firstDate)) return;
         FacilityEntity facility = component.getFacility();
-        if (facility.getType() == FacilityType.TOURIST_TAX) {
+        if (facility.isTouristTax()) {
             TaxStatus status = reservation.getTaxStatus() == null ? TaxStatus.RESIDENT : reservation.getTaxStatus();
             if (status == TaxStatus.EXEMPT || facility.getTaxStatus() != status) return;
         }
@@ -430,7 +451,7 @@ public class ReservationAccrualService {
         }
 
         BigDecimal packageQuantity = componentQuantity(
-                component, date, firstDate, parentQuantity, guests
+                component, reservation, parentQuantity
         );
         List<ServiceComponentEntity> children = childrenByFacility.computeIfAbsent(
                 facilityId,
@@ -443,12 +464,6 @@ public class ReservationAccrualService {
                         guests, new HashSet<>(path), accruedAt, accruals, childrenByFacility);
             }
         } else {
-            boolean singleOccurrence = component.getQuantityBasis() == ComponentQuantityBasis.FIXED
-                    || component.getQuantityBasis() == ComponentQuantityBasis.PER_STAY
-                    || component.getQuantityBasis() == ComponentQuantityBasis.PER_GUEST;
-            if (singleOccurrence && !date.equals(firstDate)) {
-                return;
-            }
             if (packageQuantity.signum() <= 0) {
                 return;
             }
@@ -459,7 +474,7 @@ public class ReservationAccrualService {
             BigDecimal unitPrice = unitPriceOpt.get();
             BigDecimal quantity = packageQuantity.setScale(3, RoundingMode.HALF_UP);
             BigDecimal amount = unitPrice.multiply(quantity).setScale(2, RoundingMode.HALF_UP);
-            accruals.add(AccrualEntity.builder()
+            AccrualEntity accrual = AccrualEntity.builder()
                     .hotel(reservation.getRoom().getHotel())
                     .reservation(reservation)
                     .facility(component.getFacility())
@@ -476,25 +491,19 @@ public class ReservationAccrualService {
                     .amount(amount)
                     .serviceDate(date)
                     .accruedAt(accruedAt)
-                    .build());
+                    .build();
+            taxCalculationService.applyTaxes(accrual, component.getFacility(), null);
+            accruals.add(accrual);
         }
     }
 
     private BigDecimal componentQuantity(
             ServiceComponentEntity component,
-            LocalDate date,
-            LocalDate firstDate,
-            BigDecimal parentQuantity,
-            int guests
+            ReservationEntity reservation,
+            BigDecimal parentQuantity
     ) {
-        BigDecimal multiplier = component.getMultiplier();
-        return switch (component.getQuantityBasis()) {
-            case FIXED, PER_STAY -> multiplier;
-            case PER_GUEST -> multiplier.multiply(BigDecimal.valueOf(guests));
-            case PER_NIGHT -> multiplier;
-            case PER_GUEST_PER_NIGHT -> multiplier.multiply(BigDecimal.valueOf(guests));
-            case PARENT_MULTIPLIER -> multiplier.multiply(parentQuantity);
-        };
+        return ComponentQuantityCalculator.quantity(component.getQuantityBasis(), component.getMultiplier(),
+                reservation.getAdults(), reservation.getChildren(), parentQuantity);
     }
 
     private Optional<BigDecimal> resolveComponentPrice(
@@ -517,8 +526,9 @@ public class ReservationAccrualService {
                         Optional<BigDecimal> price = priceListItemRepository
                                 .findByPriceListIdAndFacilityId(priceList.getId(), component.getFacility().getId())
                                 .map(PriceListItemEntity::getPrice);
-                        if (price.isEmpty() && component.getFacility().getType() == FacilityType.TOURIST_TAX) {
-                            throw new ConflictException("У прайскуранті не задано ціну туристичного збору");
+                        if (price.isEmpty() && (component.getFacility().isTouristTax()
+                                || component.getFacility().getType() == FacilityType.ACCOMMODATION)) {
+                            throw new ConflictException("У прайскуранті не задано ціну послуги «" + component.getFacility().getName() + "»");
                         }
                         yield price;
                     }
@@ -527,8 +537,11 @@ public class ReservationAccrualService {
                 };
             }
         }
-        if (component.getFacility().getType() == FacilityType.TOURIST_TAX) {
+        if (component.getFacility().isTouristTax()) {
             throw new ConflictException("Для туристичного збору призначте прайскурант на дату " + date);
+        }
+        if (component.getFacility().getType() == FacilityType.ACCOMMODATION) {
+            return Optional.of(priceService.getPriceAmountForDate(reservation.getRate().getId(), date));
         }
         return Optional.of(componentPrice(reservation, component, date));
     }
@@ -566,7 +579,7 @@ public class ReservationAccrualService {
         FacilityEntity facility = accrual.getFacility();
 
         return facility == null
-                || facility.getType() == FacilityType.TOURIST_TAX;
+                || facility.isTouristTax();
     }
 
     private void validateReservation(ReservationEntity reservation) {

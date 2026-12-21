@@ -70,7 +70,7 @@ class ReservationLifecycleServiceTest {
 
         room = new RoomEntity();
         room.setId(101L);
-        room.setStatus(RoomStatus.AVAILABLE);
+        room.setStatus(RoomStatus.INSPECTED);
 
         reservation = new ReservationEntity();
         reservation.setId(1L);
@@ -137,7 +137,7 @@ class ReservationLifecycleServiceTest {
         service.checkOut(1L);
 
         assertEquals(ReservationStatus.COMPLETED, reservation.getStatus());
-        assertEquals(RoomStatus.CLEANING, room.getStatus());
+        assertEquals(RoomStatus.PENDING, room.getStatus());
         assertFalse(room.isClean());
         verify(includedBreakfastService).cancelRemaining(1L);
     }

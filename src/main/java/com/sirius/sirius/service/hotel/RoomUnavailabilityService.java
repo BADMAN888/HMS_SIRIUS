@@ -121,12 +121,12 @@ public class RoomUnavailabilityService {
         LocalDateTime now = LocalDateTime.now(clock);
         RoomEntity room = entity.getRoom();
         boolean activeNow = !request.startAt().isAfter(now) && request.endAt().isAfter(now);
-        if (activeNow && (room.getStatus() == RoomStatus.AVAILABLE || room.getStatus() == RoomStatus.DIRTY)) {
-            room.setStatus(RoomStatus.CLEANING);
+        if (activeNow && (room.getStatus() == RoomStatus.INSPECTED || room.getStatus() == RoomStatus.DIRTY)) {
+            room.setStatus(RoomStatus.PENDING);
             room.setClean(false);
             roomRepository.save(room);
         }
-        // if moved fully to future and room is CLEANING only because of this repair, leave as-is (safe) - scheduler/create logic handles activation.
+        // if moved fully to future and room is PENDING only because of this repair, leave as-is (safe) - scheduler/create logic handles activation.
         return toResponse(entity);
     }
 
@@ -150,9 +150,9 @@ public class RoomUnavailabilityService {
 
         RoomEntity room = entity.getRoom();
 
-        if (room.getStatus() != RoomStatus.CLEANING) {
+        if (room.getStatus() != RoomStatus.PENDING) {
             throw new ConflictException(
-                    "Only rooms in CLEANING status can be completed manually"
+                    "Only rooms in PENDING status can be completed manually"
             );
         }
 
@@ -178,7 +178,7 @@ public class RoomUnavailabilityService {
             entity.setCompletedAt(now);
 
             RoomEntity room = entity.getRoom();
-            if (room.getStatus() == RoomStatus.CLEANING) {
+            if (room.getStatus() == RoomStatus.PENDING) {
                 room.setStatus(RoomStatus.DIRTY);
                 room.setClean(false);
                 roomRepository.save(room);
@@ -192,8 +192,8 @@ public class RoomUnavailabilityService {
                 .findAllByCompletedAtIsNullAndStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(now, now);
         for (RoomUnavailabilityEntity entity : activeNow) {
             RoomEntity room = entity.getRoom();
-            if (room.getStatus() == RoomStatus.AVAILABLE || room.getStatus() == RoomStatus.DIRTY) {
-                room.setStatus(RoomStatus.CLEANING);
+            if (room.getStatus() == RoomStatus.INSPECTED || room.getStatus() == RoomStatus.DIRTY) {
+                room.setStatus(RoomStatus.PENDING);
                 room.setClean(false);
                 roomRepository.save(room);
             }
@@ -212,7 +212,7 @@ public class RoomUnavailabilityService {
                 .filter(entity -> entity.getCompletedAt() == null && !entity.getEndAt().isAfter(now))
                 .forEach(entity -> {
                     entity.setCompletedAt(now);
-                    if (room.getStatus() == RoomStatus.CLEANING) {
+                    if (room.getStatus() == RoomStatus.PENDING) {
                         room.setStatus(RoomStatus.DIRTY);
                         room.setClean(false);
                         roomRepository.save(room);
@@ -267,8 +267,8 @@ public class RoomUnavailabilityService {
         // Only reflect repair in room status when it is active now.
         LocalDateTime now = LocalDateTime.now(clock);
         boolean activeNow = !request.startAt().isAfter(now) && request.endAt().isAfter(now);
-        if (activeNow && (room.getStatus() == RoomStatus.AVAILABLE || room.getStatus() == RoomStatus.DIRTY)) {
-            room.setStatus(RoomStatus.CLEANING);
+        if (activeNow && (room.getStatus() == RoomStatus.INSPECTED || room.getStatus() == RoomStatus.DIRTY)) {
+            room.setStatus(RoomStatus.PENDING);
             room.setClean(false);
             roomRepository.save(room);
         }

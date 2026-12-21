@@ -110,17 +110,27 @@ public class ServiceComponentService {
         if (!facility.isActive()) {
             throw new ValidationException("Не можна додати неактивну послугу до складу пакета");
         }
-        if (facility.getType() == FacilityType.TOURIST_TAX
+        if (facility.isTouristTax()
                 && request.priceSource() != ComponentPriceSource.FACILITY_PRICE
                 && request.priceSource() != ComponentPriceSource.LEGACY_FACILITY_PRICE) {
             throw new ValidationException("Для туристичного збору оберіть ціну послуги");
         }
-        if (facility.getType() == FacilityType.TOURIST_TAX && !hasRate) {
+        if (facility.isTouristTax() && !hasRate) {
             throw new ValidationException("Туристичний збір налаштовується у складі тарифу");
         }
         if (request.priceSource() == ComponentPriceSource.LEGACY_FACILITY_PRICE
-                && facility.getType() != FacilityType.TOURIST_TAX) {
+                && !facility.isTouristTax()) {
             throw new ValidationException("Стара ціна за датою доступна лише для перенесеного туристичного збору");
+        }
+        if (request.priceSource() == ComponentPriceSource.RATE_PRICE && (excludeComponentId == null
+                || repository.findById(excludeComponentId).map(ServiceComponentEntity::getPriceSource)
+                    .orElse(null) != ComponentPriceSource.RATE_PRICE)) {
+            throw new ValidationException("Оберіть ціну послуги з прайскуранта");
+        }
+        if (hasRate && facility.getType() == FacilityType.ACCOMMODATION
+                && ((request.quantityBasis() != ComponentQuantityBasis.PER_NIGHT && request.quantityBasis() != ComponentQuantityBasis.ROOM_NIGHTS)
+                    || request.multiplier().compareTo(BigDecimal.ONE) != 0)) {
+            throw new ValidationException("Проживання нараховується один раз за ніч");
         }
 
         if (hasRate) {

@@ -115,8 +115,8 @@ public class HousekeepingService {
                     continue;
                 }
             }
-            if (!room.isClean() || room.getStatus() == RoomStatus.DIRTY || room.getStatus() == RoomStatus.CLEANING) {
-                if (room.getStatus() == RoomStatus.CLEANING) {
+            if (!room.isClean() || room.getStatus() == RoomStatus.DIRTY || room.getStatus() == RoomStatus.PENDING) {
+                if (room.getStatus() == RoomStatus.PENDING) {
                     cleaningRooms++;
                 } else {
                     dirtyRooms++;
@@ -222,7 +222,7 @@ public class HousekeepingService {
                         .findFirst().orElse(null);
                 int priority = computePriority(HousekeepingTaskType.STAYOVER, null, HousekeepingTaskStatus.PENDING, null, now);
                 workItems.add(new WorkItem(room, stay, null, HousekeepingTaskType.STAYOVER, priority, 30, request.serviceDate().atTime(16, 0)));
-            } else if (!room.isClean() || room.getStatus() == RoomStatus.DIRTY || room.getStatus() == RoomStatus.CLEANING) {
+            } else if (!room.isClean() || room.getStatus() == RoomStatus.DIRTY || room.getStatus() == RoomStatus.PENDING) {
                 int priority = computePriority(HousekeepingTaskType.VACANT_DIRTY, null, HousekeepingTaskStatus.PENDING, null, now);
                 workItems.add(new WorkItem(room, null, null, HousekeepingTaskType.VACANT_DIRTY, priority, 55, request.serviceDate().atTime(18, 0)));
             }
@@ -547,16 +547,16 @@ public class HousekeepingService {
                 if (hasActiveInHouse) {
                     room.setStatus(RoomStatus.OCCUPIED);
                 } else if (!hasActiveRepair) {
-                    room.setStatus(RoomStatus.AVAILABLE);
+                    room.setStatus(RoomStatus.INSPECTED);
                 }
             }
             case CLEANED -> {
-                // Cleaning finished, awaiting quality inspection: NOT yet clean/AVAILABLE
+                // Cleaning finished, awaiting quality inspection: NOT yet clean/INSPECTED
                 room.setClean(false);
                 if (hasActiveInHouse) {
                     room.setStatus(RoomStatus.OCCUPIED);
                 } else if (!hasActiveRepair) {
-                    room.setStatus(RoomStatus.CLEANING);
+                    room.setStatus(RoomStatus.PENDING);
                 }
             }
             case IN_PROGRESS -> {
@@ -564,7 +564,7 @@ public class HousekeepingService {
                 if (hasActiveInHouse) {
                     room.setStatus(RoomStatus.OCCUPIED);
                 } else if (!hasActiveRepair && task.getTaskType() != HousekeepingTaskType.ARRIVAL) {
-                    room.setStatus(RoomStatus.CLEANING);
+                    room.setStatus(RoomStatus.PENDING);
                 }
             }
             case PENDING, SKIPPED -> {

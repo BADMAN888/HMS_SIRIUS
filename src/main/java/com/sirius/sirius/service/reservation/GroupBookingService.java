@@ -511,7 +511,7 @@ public class GroupBookingService {
                             || a.getSourceRateComponent() != null
                             || (a.getName() != null && a.getName().toLowerCase().contains("проживан"));
 
-                    boolean isTax = (a.getFacility() != null && a.getFacility().getType() == FacilityType.TOURIST_TAX)
+                    boolean isTax = (a.getFacility() != null && a.getFacility().isTouristTax())
                             || (a.getName() != null && a.getName().toLowerCase().contains("туристич"));
 
                     boolean isMinibar = a.getName() != null && (a.getName().toLowerCase().contains("мінібар") || a.getName().toLowerCase().contains("minibar"));

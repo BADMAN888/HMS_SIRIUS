@@ -241,9 +241,9 @@ public class RoomService {
     }
 
     private void setCleanlinessFromStatus(RoomEntity room, RoomStatus status) {
-        if (status == RoomStatus.DIRTY || status == RoomStatus.CLEANING) {
+        if (status == RoomStatus.DIRTY || status == RoomStatus.PENDING) {
             room.setClean(false);
-        } else if (status == RoomStatus.AVAILABLE) {
+        } else if (status == RoomStatus.INSPECTED) {
             room.setClean(true);
         }
     }

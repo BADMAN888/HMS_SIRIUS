@@ -92,7 +92,7 @@ public class ReservationLifecycleService {
 
         RoomEntity room = reservation.getRoom();
 
-        if (room.getStatus() != RoomStatus.AVAILABLE || !room.isClean()) {
+        if (room.getStatus() != RoomStatus.INSPECTED || !room.isClean()) {
             throw new ConflictException(
                     "Room cannot be checked in. Current status: "
                             + room.getStatus()
@@ -136,7 +136,7 @@ public class ReservationLifecycleService {
         }
 
         RoomEntity room = reservation.getRoom();
-        room.setStatus(RoomStatus.CLEANING);
+        room.setStatus(RoomStatus.PENDING);
         room.setClean(false);
 
         reservation.setStatus(ReservationStatus.COMPLETED);

@@ -59,7 +59,7 @@ class ReservationAccrualServiceCalculationTest {
         category.setHotel(hotel);
         var rate = RateEntity.builder().id(7L).currency("UAH").category(category).build();
         var lodging = FacilityEntity.builder().id(11L).name("Проживання").build();
-        var tax = FacilityEntity.builder().id(12L).name("Збір").type(FacilityType.TOURIST_TAX)
+        var tax = FacilityEntity.builder().id(12L).name("Збір").type(FacilityType.TAX)
                 .taxStatus(TaxStatus.RESIDENT).build();
         var lodgingComponent = ServiceComponentEntity.builder().id(20L).facility(lodging)
                 .priceSource(ComponentPriceSource.RATE_PRICE).quantityBasis(ComponentQuantityBasis.PER_NIGHT)

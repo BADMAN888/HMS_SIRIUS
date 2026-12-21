@@ -14,6 +14,8 @@ public interface LegalEntityMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "hotels", ignore = true)
+    @Mapping(target = "vatPayer", expression = "java(request.vatPayer() == null ? true : request.vatPayer())")
+    @Mapping(target = "excisePayer", expression = "java(request.excisePayer() == null ? true : request.excisePayer())")
     LegalEntityEntity toEntity(LegalEntityRequest request);
 
     LegalEntityResponse toResponse(LegalEntityEntity entity);
@@ -23,5 +25,7 @@ public interface LegalEntityMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "hotels", ignore = true)
+    @Mapping(target = "vatPayer", expression = "java(request.vatPayer() == null ? entity.isVatPayer() : request.vatPayer())")
+    @Mapping(target = "excisePayer", expression = "java(request.excisePayer() == null ? entity.isExcisePayer() : request.excisePayer())")
     void updateEntity(LegalEntityRequest request, @MappingTarget LegalEntityEntity entity);
 }

@@ -89,7 +89,7 @@ class TenantIsolationIntegrationTest extends IntegrationTestBase {
     }
 
     private String roomBody(HotelFixture h) {
-        return "{\"roomNumber\":\"99\",\"floor\":1,\"status\":\"AVAILABLE\",\"roomView\":\"CITY\",\"hotelId\":"
+        return "{\"roomNumber\":\"99\",\"floor\":1,\"status\":\"INSPECTED\",\"roomView\":\"CITY\",\"hotelId\":"
                 + h.hotelId() + ",\"categoryId\":" + h.categoryId() + "}";
     }
 

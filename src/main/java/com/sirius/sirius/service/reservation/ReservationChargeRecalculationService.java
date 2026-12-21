@@ -65,7 +65,27 @@ public class ReservationChargeRecalculationService {
                 .toList();
 
         if (currentAccruals.isEmpty()) {
+            List<FolioEntity> folios = lockedReservation.getFolios() == null ? List.of() : lockedReservation.getFolios();
+            FolioEntity target = null;
+            if (!folios.isEmpty()) {
+                List<FolioEntity> open = folios.stream().filter(f -> f.getStatus() == FolioStatus.OPEN).toList();
+                if (open.size() != 1) {
+                    throw new ConflictException("Для нових нарахувань потрібен один відкритий Folio");
+                }
+                target = folioRepository.findByIdForUpdate(open.get(0).getId())
+                        .orElseThrow(() -> new NotFoundException("Folio not found"));
+                if (target.getStatus() != FolioStatus.OPEN) throw new ConflictException("Folio is closed");
+            }
             accrualService.createFromDate(lockedReservation, today);
+            if (target != null) {
+                for (AccrualEntity row : accrualRepository.findAllByReservationId(lockedReservation.getId())) {
+                    if (isCurrentAutomaticAccrual(row) && row.getFolio() == null && !row.getServiceDate().isBefore(today)) {
+                        row.setFolio(target);
+                        accrualRepository.save(row);
+                    }
+                }
+                recalculateAffectedFolios(Map.of(target.getId(), target));
+            }
             return;
         }
 
@@ -80,9 +100,35 @@ public class ReservationChargeRecalculationService {
 
         accrualRepository.saveAllAndFlush(currentAccruals);
 
-        recalculateAffectedFolios(affectedFolios);
-
         accrualService.createFromDate(lockedReservation, today);
+
+        if (!affectedFolios.isEmpty()) {
+            Map<Long, Set<Long>> foliosByComponent = new LinkedHashMap<>();
+            for (AccrualEntity original : currentAccruals) {
+                if (original.getFolio() != null && original.getSourceRateComponent() != null) {
+                    foliosByComponent.computeIfAbsent(original.getSourceRateComponent().getId(), k -> new LinkedHashSet<>())
+                            .add(original.getFolio().getId());
+                }
+            }
+            for (AccrualEntity replacement : accrualRepository.findAllByReservationId(lockedReservation.getId())) {
+                if (!isCurrentAutomaticAccrual(replacement) || replacement.getFolio() != null
+                        || replacement.getServiceDate().isBefore(today)) continue;
+                Long componentId = replacement.getSourceRateComponent() == null ? null : replacement.getSourceRateComponent().getId();
+                Set<Long> matches = foliosByComponent.getOrDefault(componentId, Set.of());
+                Long folioId;
+                if (matches.size() == 1) {
+                    folioId = matches.iterator().next();
+                } else if (matches.isEmpty() && affectedFolios.size() == 1
+                        && currentAccruals.stream().allMatch(a -> a.getFolio() != null)) {
+                    folioId = affectedFolios.keySet().iterator().next();
+                } else {
+                    throw new ConflictException("Неможливо однозначно визначити Folio для нових нарахувань. Використайте фінансову корекцію.");
+                }
+                replacement.setFolio(affectedFolios.get(folioId));
+                accrualRepository.save(replacement);
+            }
+            recalculateAffectedFolios(affectedFolios);
+        }
     }
 
     public void reverseAllCharges(Long reservationId) {
@@ -95,6 +141,7 @@ public class ReservationChargeRecalculationService {
 
         Map<Long, FolioEntity> affectedFolios = lockAndValidateAffectedFolios(active.stream()
                 .filter(accrual -> accrual.getFolio() != null).toList());
+        validateNoOverpayment(active, affectedFolios);
         active.forEach(accrual -> accrual.setReversed(true));
         accrualRepository.saveAllAndFlush(active);
         recalculateAffectedFolios(affectedFolios);
@@ -228,6 +275,6 @@ public class ReservationChargeRecalculationService {
         FacilityEntity facility = accrual.getFacility();
 
         return facility == null
-                || facility.getType() == FacilityType.TOURIST_TAX;
+                || facility.isTouristTax();
     }
 }

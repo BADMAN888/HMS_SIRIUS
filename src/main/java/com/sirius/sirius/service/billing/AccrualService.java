@@ -51,6 +51,7 @@ public class AccrualService {
     private final HotelAccessService hotelAccess;
     private final Clock clock;
     private final AccrualIdempotencyService idempotencyService;
+    private final TaxCalculationService taxCalculationService;
 
     public AccrualResponse getById(Long id) {
         if (!hotelAccess.canAccessAccrual(id)) {
@@ -65,6 +66,13 @@ public class AccrualService {
                 ? accrualRepository.findAll(pageable)
                 : hotelId == null ? Page.empty(pageable) : accrualRepository.findAllByHotelId(hotelId, pageable);
         return accruals.map(accrualMapper::toResponse);
+    }
+
+    public Page<AccrualResponse> getByHotelId(Long hotelId, Pageable pageable) {
+        if (!hotelAccess.canAccessHotel(hotelId)) {
+            throw new ForbiddenException("No access to hotel");
+        }
+        return accrualRepository.findAllByHotelId(hotelId, pageable).map(accrualMapper::toResponse);
     }
 
     public List<AccrualResponse> getByFolioId(Long folioId) {
@@ -161,6 +169,7 @@ public class AccrualService {
                 .idempotencyKey(request.idempotencyKey())
                 .idempotencyHash(requestHash)
                 .build();
+        taxCalculationService.applyTaxes(accrual, facility, folio == null ? null : folio.getServiceProvider());
 
         AccrualEntity savedAccrual = accrualRepository.save(accrual);
 

@@ -17,6 +17,9 @@ import com.sirius.sirius.dto.LegalEntityRequest;
 import com.sirius.sirius.dto.PaymentRefundRequest;
 import com.sirius.sirius.dto.PaymentRequest;
 import com.sirius.sirius.dto.PriceRequest;
+import com.sirius.sirius.dto.PriceListRequest;
+import com.sirius.sirius.dto.PriceListItemRequest;
+import com.sirius.sirius.dto.RatePriceListRequest;
 import com.sirius.sirius.dto.ProfileRequest;
 import com.sirius.sirius.dto.RateRequest;
 import com.sirius.sirius.document.dto.ReportDocumentRequest;
@@ -243,13 +246,13 @@ public class siriusHotelTest extends IntegrationTestBase {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
 
         room101Id = id(mvc.perform(post("/api/rooms").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new RoomRequest("101-" + run.substring(0,4), 1, RoomStatus.AVAILABLE, RoomView.CITY, hotelId, categoryStdId))))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new RoomRequest("101-" + run.substring(0,4), 1, RoomStatus.INSPECTED, RoomView.CITY, hotelId, categoryStdId))))
                 .andExpect(status().isCreated()).andReturn());
         room102Id = id(mvc.perform(post("/api/rooms").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new RoomRequest("102-" + run.substring(0,4), 1, RoomStatus.AVAILABLE, RoomView.GARDEN, hotelId, categoryStdId))))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new RoomRequest("102-" + run.substring(0,4), 1, RoomStatus.INSPECTED, RoomView.GARDEN, hotelId, categoryStdId))))
                 .andExpect(status().isCreated()).andReturn());
         room201Id = id(mvc.perform(post("/api/rooms").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new RoomRequest("201-" + run.substring(0,4), 2, RoomStatus.AVAILABLE, RoomView.PANORAMIC, hotelId, categorySupId))))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new RoomRequest("201-" + run.substring(0,4), 2, RoomStatus.INSPECTED, RoomView.PANORAMIC, hotelId, categorySupId))))
                 .andExpect(status().isCreated()).andReturn());
 
         mvc.perform(get("/api/rooms/hotel/{hotelId}", hotelId).header("Authorization", auth(adminToken)))
@@ -291,33 +294,53 @@ public class siriusHotelTest extends IntegrationTestBase {
                 .andExpect(status().isOk());
 
         breakfastFacilityId = id(mvc.perform(post("/api/facilities").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new FacilityRequest(hotelId, "Breakfast " + run, "bf", "person", true, FacilityType.BREAKFAST, null))))
-                .andExpect(status().isCreated()).andReturn());
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new FacilityRequest(hotelId, "Breakfast " + run, "bf", "person", true, FacilityType.BREAKFAST, null, com.sirius.sirius.store.enums.ServiceCategory.FOOD_BEVERAGE, null))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.category").value("FOOD_BEVERAGE")).andReturn());
         accommodationFacilityId = id(mvc.perform(post("/api/facilities").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new FacilityRequest(hotelId, "Accommodation " + run, "acc", "night", true, FacilityType.STANDARD, null))))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new FacilityRequest(hotelId, "Accommodation " + run, "acc", "night", true, FacilityType.ACCOMMODATION, null))))
                 .andExpect(status().isCreated()).andReturn());
-        Long touristTaxFacilityId = id(mvc.perform(post("/api/facilities").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new FacilityRequest(hotelId, "Tourist tax " + run, "tt", "person/night", true, FacilityType.TOURIST_TAX, TaxStatus.RESIDENT))))
+        Long touristRateId = id(mvc.perform(post("/api/tax-rates").header("Authorization", auth(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new com.sirius.sirius.dto.TaxRateRequest(
+                                hotelId, "Tourist tax " + run, com.sirius.sirius.store.enums.TaxType.TOURIST_TAX,
+                                com.sirius.sirius.store.enums.TaxCalculationMethod.FIXED_PER_UNIT, null,
+                                new BigDecimal("100.00"), false, true))))
                 .andExpect(status().isCreated()).andReturn());
-
+        mvc.perform(post("/api/accounting/hotels/{hotelId}/tourist-tax-rules", hotelId)
+                .header("Authorization", auth(adminToken)).contentType(MediaType.APPLICATION_JSON)
+                .content(json(new com.sirius.sirius.dto.TouristTaxRuleDtos.Request(touristRateId, TaxStatus.RESIDENT,
+                        com.sirius.sirius.store.entity.billing.TouristTaxRuleEntity.TouristQuantityBasis.ADULTS,
+                        d1.minusDays(10), d4.plusDays(30), null, true))))
+                .andExpect(status().isOk());
         mvc.perform(post("/api/facility-prices").header("Authorization", auth(adminToken)).contentType(MediaType.APPLICATION_JSON)
                         .content(json(new FacilityPriceRequest(breakfastFacilityId, new BigDecimal("300.00"), d1.minusDays(10), d4.plusDays(30)))))
-                .andExpect(status().isCreated());
-        mvc.perform(post("/api/facility-prices").header("Authorization", auth(adminToken)).contentType(MediaType.APPLICATION_JSON)
-                        .content(json(new FacilityPriceRequest(touristTaxFacilityId, new BigDecimal("100.00"), d1.minusDays(10), d4.plusDays(30)))))
                 .andExpect(status().isCreated());
         mvc.perform(get("/api/facilities/hotel/{hotelId}", hotelId).header("Authorization", auth(adminToken)))
                 .andExpect(status().isOk());
 
+        for (var rateAndPrice : new long[][] {{rateRoId, 2000}, {rateBbId, 2500}}) {
+            long listId = id(mvc.perform(post("/api/price-lists").header("Authorization", auth(adminToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json(new PriceListRequest(hotelId, "List " + rateAndPrice[0], null, "UAH", true))))
+                    .andExpect(status().isCreated()).andReturn());
+            mvc.perform(put("/api/price-lists/{id}/items", listId).header("Authorization", auth(adminToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json(new PriceListItemRequest(accommodationFacilityId, BigDecimal.valueOf(rateAndPrice[1])))))
+                    .andExpect(status().isOk());
+            mvc.perform(post("/api/rates/{id}/price-lists", rateAndPrice[0]).header("Authorization", auth(adminToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json(new RatePriceListRequest(listId, d1.minusDays(10), d4.plusDays(30)))))
+                    .andExpect(status().isCreated());
+        }
+
         serviceComponentId = id(mvc.perform(post("/api/service-components").header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON).content(json(new ServiceComponentRequest(rateRoId, null, accommodationFacilityId,
-                                com.sirius.sirius.store.enums.ComponentPriceSource.RATE_PRICE,
+                                com.sirius.sirius.store.enums.ComponentPriceSource.FACILITY_PRICE,
                                 com.sirius.sirius.store.enums.ComponentQuantityBasis.PER_NIGHT,
                                 BigDecimal.ONE, false, 0, true))))
                 .andExpect(status().isCreated()).andReturn());
         mvc.perform(post("/api/service-components").header("Authorization", auth(adminToken))
                         .contentType(MediaType.APPLICATION_JSON).content(json(new ServiceComponentRequest(rateBbId, null, accommodationFacilityId,
-                                com.sirius.sirius.store.enums.ComponentPriceSource.RATE_PRICE,
+                                com.sirius.sirius.store.enums.ComponentPriceSource.FACILITY_PRICE,
                                 com.sirius.sirius.store.enums.ComponentQuantityBasis.PER_NIGHT,
                                 BigDecimal.ONE, false, 0, true))))
                 .andExpect(status().isCreated());
@@ -478,7 +501,7 @@ public class siriusHotelTest extends IntegrationTestBase {
     @Order(12)
     void groupBooking_createSearchAndRead() throws Exception {
         Long groupRoomId = id(mvc.perform(post("/api/rooms").header("Authorization", auth(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json(new RoomRequest("301-" + run.substring(0,4), 3, RoomStatus.AVAILABLE, RoomView.CITY, hotelId, categoryStdId))))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(new RoomRequest("301-" + run.substring(0,4), 3, RoomStatus.INSPECTED, RoomView.CITY, hotelId, categoryStdId))))
                 .andExpect(status().isCreated()).andReturn());
         GroupBookingRoomRequest roomReq = new GroupBookingRoomRequest(groupRoomId, rateRoId, categoryStdId, profile2Id, Set.of(profile2Id),
                 1, 0, false, "Olena Guest", LocalDateTime.of(d1.plusDays(10), LocalTime.of(14,0)), LocalDateTime.of(d1.plusDays(12), LocalTime.of(12,0)),

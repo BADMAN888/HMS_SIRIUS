@@ -61,7 +61,8 @@ class PriceListServiceTest {
                 hotelRepository,
                 facilityRepository,
                 rateRepository,
-                hotelAccess
+                hotelAccess,
+                mock(PriceService.class)
         );
     }
 
@@ -74,7 +75,7 @@ class PriceListServiceTest {
         when(priceListRepository.existsByHotelIdAndName(1L, "Літній")).thenReturn(true);
 
         assertThatThrownBy(() -> service.create(
-                new PriceListRequest(1L, "Літній", "Сезон", "UAH", new BigDecimal("2500.00"), true)
+                new PriceListRequest(1L, "Літній", "Сезон", "UAH", true)
         )).isInstanceOf(ConflictException.class);
     }
 

@@ -204,7 +204,7 @@ class HousekeepingServiceTest {
 
         assertEquals(HousekeepingTaskStatus.CLEANED, cleaned.status());
         assertFalse(dirtyRoom.isClean());
-        assertEquals(RoomStatus.CLEANING, dirtyRoom.getStatus());
+        assertEquals(RoomStatus.PENDING, dirtyRoom.getStatus());
     }
 
     @Test
@@ -258,7 +258,7 @@ class HousekeepingServiceTest {
 
         assertEquals(HousekeepingTaskStatus.INSPECTED, inspected.status());
         assertTrue(dirtyRoom.isClean());
-        assertEquals(RoomStatus.AVAILABLE, dirtyRoom.getStatus());
+        assertEquals(RoomStatus.INSPECTED, dirtyRoom.getStatus());
     }
 
     @Test
@@ -328,7 +328,7 @@ class HousekeepingServiceTest {
 
         service.inspectTask(25L, new HousekeepingTaskInspectRequest(true, null, null));
 
-        assertNotEquals(RoomStatus.AVAILABLE, dirtyRoom.getStatus());
+        assertNotEquals(RoomStatus.INSPECTED, dirtyRoom.getStatus());
     }
 
     @Test

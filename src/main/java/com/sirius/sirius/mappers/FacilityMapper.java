@@ -7,7 +7,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 
-@Mapper(componentModel = "spring")
+@Mapper(componentModel = "spring", uses = {TaxRateMapper.class})
 public interface FacilityMapper {
 
     @Mapping(target = "hotelId", source = "hotel.id")
@@ -15,10 +15,12 @@ public interface FacilityMapper {
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "hotel", ignore = true)
+    @Mapping(target = "taxRates", ignore = true)
     FacilityEntity toEntity(FacilityRequest request);
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "hotel", ignore = true)
+    @Mapping(target = "taxRates", ignore = true)
     void updateEntity(
             FacilityRequest request,
             @MappingTarget FacilityEntity entity

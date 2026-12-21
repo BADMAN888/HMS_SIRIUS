@@ -13,6 +13,8 @@ public record LegalEntityResponse(
         LocalDate registrationDate,
         OrganizationalLegalForm organizationalLegalForm,
         boolean active,
+        boolean vatPayer,
+        boolean excisePayer,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {

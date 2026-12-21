@@ -132,7 +132,7 @@ class ReservationServiceAvailabilityTest {
         currentRoom.setId(3L);
         currentRoom.setHotel(hotel);
         currentRoom.setCategory(category);
-        currentRoom.setStatus(RoomStatus.AVAILABLE);
+        currentRoom.setStatus(RoomStatus.INSPECTED);
         RoomEntity requestedRoom = new RoomEntity();
         requestedRoom.setId(4L);
         requestedRoom.setHotel(hotel);

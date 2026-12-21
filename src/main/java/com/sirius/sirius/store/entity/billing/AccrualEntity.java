@@ -12,6 +12,8 @@ import lombok.experimental.FieldDefaults;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "accruals")
@@ -90,6 +92,18 @@ public class AccrualEntity {
     @Column(nullable = false, precision = 12, scale = 2)
     BigDecimal amount;
 
+    @Column(name = "net_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    BigDecimal netAmount = BigDecimal.ZERO;
+
+    @Column(name = "tax_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    BigDecimal taxAmount = BigDecimal.ZERO;
+
+    @OneToMany(mappedBy = "accrual", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    List<AccrualTaxEntity> taxes = new ArrayList<>();
+
     @Column(nullable = false, name = "service_date")
     LocalDate serviceDate;
 
@@ -111,6 +125,12 @@ public class AccrualEntity {
     void prePersist() {
         if (accruedAt == null) {
             accruedAt = LocalDateTime.now();
+        }
+        if (netAmount == null) {
+            netAmount = amount != null ? amount : BigDecimal.ZERO;
+        }
+        if (taxAmount == null) {
+            taxAmount = BigDecimal.ZERO;
         }
     }
 

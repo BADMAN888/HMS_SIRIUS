@@ -2,6 +2,9 @@ package com.sirius.sirius.dto;
 
 import com.sirius.sirius.store.enums.FacilityType;
 import com.sirius.sirius.store.enums.TaxStatus;
+import com.sirius.sirius.store.enums.ServiceCategory;
+
+import java.util.List;
 
 public record FacilityResponse(
         Long id,
@@ -11,6 +14,8 @@ public record FacilityResponse(
         String unit,
         boolean active,
         FacilityType type,
-        TaxStatus taxStatus
+        TaxStatus taxStatus,
+        ServiceCategory category,
+        List<TaxRateResponse> taxRates
 ) {
 }

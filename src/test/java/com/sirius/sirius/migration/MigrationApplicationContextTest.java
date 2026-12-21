@@ -6,6 +6,20 @@ import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.service.billing.CashRegisterService;
 import com.sirius.sirius.service.billing.PaymentService;
 import com.sirius.sirius.store.entity.billing.FolioEntity;
+import com.sirius.sirius.store.entity.billing.FolioDocumentEntity;
+import com.sirius.sirius.store.repository.FolioDocumentRepository;
+import jakarta.persistence.EntityManager;
+import org.springframework.transaction.annotation.Transactional;
+import com.sirius.sirius.dto.LedgerDtos;
+import com.sirius.sirius.dto.FolioDocumentRequest;
+import com.sirius.sirius.dto.TaxInvoiceDraftDtos;
+import com.sirius.sirius.service.billing.LedgerService;
+import com.sirius.sirius.service.billing.FolioDocumentService;
+import com.sirius.sirius.service.billing.TaxInvoiceDraftService;
+import com.sirius.sirius.store.entity.billing.*;
+import com.sirius.sirius.store.enums.OrganizationalLegalForm;
+import com.sirius.sirius.store.enums.TaxType;
+import com.sirius.sirius.store.enums.TaxCalculationMethod;
 import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
@@ -106,6 +120,16 @@ class MigrationApplicationContextTest {
     private FolioRepository folioRepository;
 
     @Autowired
+    private FolioDocumentRepository folioDocumentRepository;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired private LedgerService ledger;
+    @Autowired private FolioDocumentService documents;
+    @Autowired private TaxInvoiceDraftService taxDrafts;
+
+    @Autowired
     private PaymentRepository paymentRepository;
 
     @Autowired
@@ -128,11 +152,11 @@ class MigrationApplicationContextTest {
         assertThat(flyway.info().all())
                 .filteredOn(info -> info.getVersion() != null)
                 .extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35");
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from " + schema + ".flyway_schema_history where success = true", Integer.class))
-                .isEqualTo(22);
+                .isEqualTo(35);
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from pg_constraint c "
                         + "join pg_class t on t.oid = c.conrelid "
@@ -172,6 +196,95 @@ class MigrationApplicationContextTest {
     }
 
     @Test
+    @Transactional
+    void issuedDocumentAndPaymentsProduceBalancedJournalAndVatDraft() {
+        when(hotelAccess.canAccessHotel(anyLong())).thenReturn(true);
+        var hotel=new HotelEntity();hotel.setHotelName("Ledger "+UUID.randomUUID().toString().substring(0,8));
+        entityManager.persist(hotel);
+        var seller=new LegalEntityEntity();seller.setFullName("Seller");seller.setShortName("Seller");
+        seller.setEdrpou(String.format("%08d", java.util.concurrent.ThreadLocalRandom.current().nextInt(100000000)));
+        seller.setOrganizationalLegalForm(OrganizationalLegalForm.LLC);entityManager.persist(seller);
+        hotel.getLegalEntities().add(seller);entityManager.flush();
+        Long h=hotel.getId(), e=seller.getId();
+        var receivable=ledger.createAccount(h,e,new LedgerDtos.AccountRequest("361","Дебітори",true));
+        var revenue=ledger.createAccount(h,e,new LedgerDtos.AccountRequest("703","Дохід",true));
+        var tax=ledger.createAccount(h,e,new LedgerDtos.AccountRequest("641","ПДВ",true));
+        var cash=ledger.createAccount(h,e,new LedgerDtos.AccountRequest("301","Каса",true));
+        ledger.saveSettings(h,e,new LedgerDtos.SettingsRequest(receivable.id(),revenue.id(),tax.id(),true,null,true,
+                cash.id(),null,null,null,null));
+        var folio=new FolioEntity();folio.setHotel(hotel);folio.setServiceProvider(seller);
+        folio.setStatus(FolioStatus.OPEN);folio.setTotalAmount(new BigDecimal("120"));folio.setPaidAmount(BigDecimal.ZERO);
+        entityManager.persist(folio);
+        var accrual=AccrualEntity.builder().hotel(hotel).folio(folio).name("Room").unitPrice(new BigDecimal("120"))
+                .quantity(BigDecimal.ONE).amount(new BigDecimal("120")).netAmount(new BigDecimal("100"))
+                .taxAmount(new BigDecimal("20")).serviceDate(java.time.LocalDate.now()).build();
+        accrual.getTaxes().add(documentTax(accrual));
+        entityManager.persist(accrual);entityManager.flush();
+        Long folioId=folio.getId();entityManager.clear();
+        var document=documents.issue(new FolioDocumentRequest(folioId,"Buyer",null,null));
+        entityManager.flush();
+        entityManager.clear();
+        var draft=taxDrafts.create(new TaxInvoiceDraftDtos.Request(document.id(),"1",java.time.LocalDate.now(),
+                "123456789012",null,java.util.List.of(new TaxInvoiceDraftDtos.Code(0,"55.10"))));
+        assertThat(draft.documentId()).isEqualTo(document.id());
+        var payment=PaymentEntity.builder().folio(entityManager.find(FolioEntity.class,folioId))
+                .method(PaymentMethod.CASH).amount(new BigDecimal("120")).paidAt(LocalDateTime.now()).build();
+        entityManager.persist(payment);ledger.postPayment(payment);entityManager.flush();
+        assertThat(ledger.journal(h)).hasSize(2);
+        var balances=ledger.trialBalance(h,e,null,null);
+        assertThat(balances.stream().map(LedgerDtos.Balance::debit).reduce(BigDecimal.ZERO,BigDecimal::add))
+                .isEqualByComparingTo(balances.stream().map(LedgerDtos.Balance::credit).reduce(BigDecimal.ZERO,BigDecimal::add));
+    }
+
+    private com.sirius.sirius.store.entity.billing.AccrualTaxEntity documentTax(AccrualEntity accrual) {
+        return com.sirius.sirius.store.entity.billing.AccrualTaxEntity.builder().accrual(accrual).taxName("ПДВ")
+                .taxType(TaxType.VAT).calculationMethod(TaxCalculationMethod.PERCENTAGE).rate(new BigDecimal("20"))
+                .baseAmount(new BigDecimal("100")).taxAmount(new BigDecimal("20")).build();
+    }
+
+    @Test
+    @Transactional
+    void documentSnapshotLinesSurviveReload() {
+        var hotel = new HotelEntity();
+        hotel.setHotelName("Document " + UUID.randomUUID().toString().substring(0, 8));
+        hotel = hotelRepository.saveAndFlush(hotel);
+        var folio = new FolioEntity();
+        folio.setHotel(hotel);
+        folio.setStatus(FolioStatus.OPEN);
+        folio.setTotalAmount(new BigDecimal("240.00"));
+        folio.setPaidAmount(BigDecimal.ZERO);
+        folio = folioRepository.saveAndFlush(folio);
+        var document = new FolioDocumentEntity();
+        document.setHotelId(hotel.getId());
+        document.setFolioId(folio.getId());
+        document.setSellerName("Seller");
+        document.setSellerEdrpou("12345678");
+        document.setBuyerName("Buyer");
+        document.setIssuedAt(LocalDateTime.now());
+        document.setStatus("ISSUED");
+        document.setNetAmount(new BigDecimal("200"));
+        document.setTaxAmount(new BigDecimal("40"));
+        document.setTotalAmount(new BigDecimal("240"));
+        for (String name : new String[]{"First", "Second"}) {
+            var line = new FolioDocumentEntity.Line();
+            line.setName(name);
+            line.setServiceDate(java.time.LocalDate.now());
+            line.setQuantity(BigDecimal.ONE);
+            line.setUnitPrice(new BigDecimal("120"));
+            line.setNetAmount(new BigDecimal("100"));
+            line.setTaxAmount(new BigDecimal("20"));
+            line.setAmount(new BigDecimal("120"));
+            document.getLines().add(line);
+        }
+        Long id = folioDocumentRepository.saveAndFlush(document).getId();
+        entityManager.clear();
+        var reloaded = folioDocumentRepository.findById(id).orElseThrow();
+        assertThat(reloaded.getLines()).extracting(FolioDocumentEntity.Line::getName)
+                .containsExactly("First", "Second");
+        assertThat(reloaded.getTotalAmount()).isEqualByComparingTo("240");
+    }
+
+    @Test
     void reservationOverlapQueryCanUseCompositeRoomDateIndex() {
         jdbcTemplate.execute("set enable_seqscan = off");
         try {
@@ -202,7 +315,7 @@ class MigrationApplicationContextTest {
         RoomEntity room = new RoomEntity();
         room.setRoomNumber("1");
         room.setFloor(1);
-        room.setStatus(RoomStatus.AVAILABLE);
+        room.setStatus(RoomStatus.INSPECTED);
         room.setRoomView(RoomView.CITY);
         room.setHotel(hotel);
         room.setCategory(category);

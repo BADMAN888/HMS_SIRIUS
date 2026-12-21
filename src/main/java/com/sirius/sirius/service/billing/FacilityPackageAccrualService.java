@@ -16,6 +16,7 @@ import com.sirius.sirius.store.enums.AccrualSource;
 import com.sirius.sirius.store.enums.ComponentPriceSource;
 import com.sirius.sirius.store.enums.ComponentQuantityBasis;
 import com.sirius.sirius.store.enums.FolioStatus;
+import com.sirius.sirius.service.reservation.ComponentQuantityCalculator;
 import com.sirius.sirius.store.repository.AccrualRepository;
 import com.sirius.sirius.store.repository.FacilityRepository;
 import com.sirius.sirius.store.repository.FolioRepository;
@@ -52,6 +53,7 @@ public class FacilityPackageAccrualService {
     private final AccrualMapper accrualMapper;
     private final Clock clock;
     private final AccrualIdempotencyService idempotencyService;
+    private final TaxCalculationService taxCalculationService;
 
     public List<AccrualResponse> create(PackageAccrualRequest request) {
         if (request == null || request.serviceDate() == null || request.quantity() == null
@@ -145,7 +147,7 @@ public class FacilityPackageAccrualService {
     ) {
         Long facilityId = component.getFacility().getId();
         if (!path.add(facilityId)) throw new ConflictException("Виявлено цикл у пакеті послуг");
-        BigDecimal quantity = componentQuantity(component, parentQuantity, guests);
+        BigDecimal quantity = componentQuantity(component, parentQuantity, guests, reservation);
         List<ServiceComponentEntity> children = childrenByFacility.computeIfAbsent(
                 facilityId,
                 componentRepository::findAllByParentFacilityIdAndActiveTrueOrderBySortOrderAscIdAsc
@@ -166,7 +168,7 @@ public class FacilityPackageAccrualService {
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal normalizedQuantity = quantity.setScale(3, RoundingMode.HALF_UP);
         BigDecimal amount = unitPrice.multiply(normalizedQuantity).setScale(2, RoundingMode.HALF_UP);
-        rows.add(AccrualEntity.builder()
+        AccrualEntity accrual = AccrualEntity.builder()
                 .hotel(component.getFacility().getHotel())
                 .reservation(reservation)
                 .recipient(recipient)
@@ -184,20 +186,34 @@ public class FacilityPackageAccrualService {
                 .amount(amount)
                 .serviceDate(request.serviceDate())
                 .accruedAt(accruedAt)
-                .build());
+                .build();
+        taxCalculationService.applyTaxes(
+                accrual,
+                component.getFacility(),
+                folio == null ? null : folio.getServiceProvider()
+        );
+        rows.add(accrual);
     }
 
     private BigDecimal componentQuantity(
             ServiceComponentEntity component,
             BigDecimal parentQuantity,
-            int guests
+            int guests,
+            ReservationEntity reservation
     ) {
-        BigDecimal multiplier = component.getMultiplier();
-        return switch (component.getQuantityBasis()) {
-            case FIXED, PER_STAY, PER_NIGHT -> multiplier.multiply(parentQuantity);
-            case PER_GUEST, PER_GUEST_PER_NIGHT -> multiplier
-                    .multiply(BigDecimal.valueOf(guests)).multiply(parentQuantity);
-            case PARENT_MULTIPLIER -> multiplier.multiply(parentQuantity);
-        };
+        ComponentQuantityBasis basis = component.getQuantityBasis();
+        if (reservation == null && (basis == ComponentQuantityBasis.ADULTS || basis == ComponentQuantityBasis.CHILDREN
+                || basis == ComponentQuantityBasis.ADULT_NIGHTS || basis == ComponentQuantityBasis.CHILD_NIGHTS)) {
+            throw new ValidationException("Для правила дорослих або дітей потрібне бронювання");
+        }
+        int adults = reservation == null ? guests : reservation.getAdults();
+        int children = reservation == null ? 0 : reservation.getChildren();
+        if (basis == ComponentQuantityBasis.GUESTS || basis == ComponentQuantityBasis.GUEST_NIGHTS
+                || basis == ComponentQuantityBasis.PER_GUEST || basis == ComponentQuantityBasis.PER_GUEST_PER_NIGHT) {
+            adults = guests;
+            children = 0;
+        }
+        return ComponentQuantityCalculator.quantity(basis, component.getMultiplier(), adults, children, parentQuantity)
+                .multiply(basis == ComponentQuantityBasis.PARENT_MULTIPLIER ? BigDecimal.ONE : parentQuantity);
     }
 }

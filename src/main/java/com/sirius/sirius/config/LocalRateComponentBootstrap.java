@@ -34,25 +34,27 @@ public class LocalRateComponentBootstrap implements ApplicationRunner {
             boolean hasRatePrice = componentRepository
                     .findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(rate.getId())
                     .stream()
-                    .anyMatch(component -> component.getPriceSource() == ComponentPriceSource.RATE_PRICE);
+                    .anyMatch(component -> component.getFacility().getType() == FacilityType.ACCOMMODATION
+                            || component.getPriceSource() == ComponentPriceSource.RATE_PRICE);
             if (hasRatePrice) continue;
 
             Long hotelId = rate.getCategory().getHotel().getId();
             FacilityEntity accommodation = facilityRepository
                     .findFirstByHotelIdAndTypeAndNameAndActiveTrueOrderById(
-                            hotelId, FacilityType.STANDARD, "Проживання")
+                            hotelId, FacilityType.ACCOMMODATION, "Проживання")
                     .orElseGet(() -> facilityRepository.save(FacilityEntity.builder()
                             .hotel(rate.getCategory().getHotel())
                             .name("Проживання")
                             .unit("ніч")
-                            .type(FacilityType.STANDARD)
+                            .type(FacilityType.ACCOMMODATION)
+                            .category(com.sirius.sirius.store.enums.ServiceCategory.ACCOMMODATION)
                             .active(true)
                             .build()));
 
             componentRepository.save(ServiceComponentEntity.builder()
                     .rate(rate)
                     .facility(accommodation)
-                    .priceSource(ComponentPriceSource.RATE_PRICE)
+                    .priceSource(ComponentPriceSource.FACILITY_PRICE)
                     .quantityBasis(ComponentQuantityBasis.PER_NIGHT)
                     .multiplier(BigDecimal.ONE)
                     .included(true)

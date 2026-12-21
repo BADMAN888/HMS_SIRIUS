@@ -83,6 +83,56 @@ class ReservationChargeRecalculationServiceTest {
     }
 
     @Test
+    void cancellationDoesNotRefundOrReversePaidChargesAutomatically() {
+        ReservationEntity reservation = reservation(42L);
+        FolioEntity folio = folio(10L, "100.00");
+        AccrualEntity original = accrual(1L, reservation, folio, "100.00", TODAY, false, AccrualSource.AUTOMATIC);
+        when(reservationRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(reservation));
+        when(accrualRepository.findAllByReservationId(42L)).thenReturn(List.of(original));
+        when(folioRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(folio));
+        when(accrualRepository.findAllByFolioId(10L)).thenReturn(List.of(original));
+
+        assertThatThrownBy(() -> service.reverseAllCharges(42L))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("overpayment");
+        assertThat(original.isReversed()).isFalse();
+    }
+
+    @Test
+    void closedFolioBlocksRecalculation() {
+        ReservationEntity reservation = reservation(42L);
+        FolioEntity folio = folio(10L, "0.00");
+        folio.setStatus(FolioStatus.CLOSED);
+        AccrualEntity original = accrual(1L, reservation, folio, "100.00", TODAY, false, AccrualSource.AUTOMATIC);
+        when(reservationRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(reservation));
+        when(accrualRepository.findAllByReservationId(42L)).thenReturn(List.of(original));
+        when(folioRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(folio));
+
+        assertThatThrownBy(() -> service.recalculate(reservation)).isInstanceOf(ConflictException.class);
+        assertThat(original.isReversed()).isFalse();
+        verify(accrualService, never()).createFromDate(any(), any());
+    }
+
+    @Test
+    void replacementsReturnToTheOriginalOpenFolio() {
+        ReservationEntity reservation = reservation(42L);
+        FolioEntity folio = folio(10L, "0.00");
+        AccrualEntity original = accrual(1L, reservation, folio, "100.00", TODAY, false, AccrualSource.AUTOMATIC);
+        AccrualEntity replacement = accrual(2L, reservation, null, "120.00", TODAY, false, AccrualSource.AUTOMATIC);
+        when(reservationRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(reservation));
+        when(accrualRepository.findAllByReservationId(42L))
+                .thenReturn(List.of(original), List.of(original, replacement));
+        when(folioRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(folio));
+        when(accrualRepository.findAllByFolioId(10L)).thenReturn(List.of(original, replacement));
+
+        service.recalculate(reservation);
+
+        assertThat(original.isReversed()).isTrue();
+        assertThat(replacement.getFolio()).isSameAs(folio);
+        assertThat(folio.getTotalAmount()).isEqualByComparingTo("120.00");
+        verify(accrualRepository).save(replacement);
+    }
+
+    @Test
     void recalculationReversesOnlyAccrualsFromTodayAndRecreatesThem() {
         ReservationEntity reservation = reservation(42L);
         FolioEntity folio = folio(10L, "40.00");

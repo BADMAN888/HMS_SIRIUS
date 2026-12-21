@@ -46,6 +46,12 @@ public class LegalEntityEntity {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "vat_payer", nullable = false)
+    private boolean vatPayer = true;
+
+    @Column(name = "excise_payer", nullable = false)
+    private boolean excisePayer = true;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

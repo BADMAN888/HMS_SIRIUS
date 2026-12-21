@@ -7,17 +7,20 @@ import com.sirius.sirius.exception.ConflictException;
 import com.sirius.sirius.mappers.RateMapper;
 import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.hotel.RoomCategoryEntity;
+import com.sirius.sirius.store.repository.RatePriceListRepository;
 import com.sirius.sirius.store.repository.RateRepository;
 import com.sirius.sirius.store.repository.RoomCategoryRepository;
 import com.sirius.sirius.security.HotelAccessService;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Service
-@RequiredArgsConstructor
 @Transactional
 public class RateService {
 
@@ -26,6 +29,34 @@ public class RateService {
     private final RateMapper rateMapper;
     private final PriceService priceService;
     private final HotelAccessService hotelAccess;
+    private final RatePriceListRepository ratePriceListRepository;
+
+    public RateService(
+            RateRepository rateRepository,
+            RoomCategoryRepository roomCategoryRepository,
+            RateMapper rateMapper,
+            PriceService priceService,
+            HotelAccessService hotelAccess
+    ) {
+        this(rateRepository, roomCategoryRepository, rateMapper, priceService, hotelAccess, null);
+    }
+
+    @Autowired
+    public RateService(
+            RateRepository rateRepository,
+            RoomCategoryRepository roomCategoryRepository,
+            RateMapper rateMapper,
+            PriceService priceService,
+            HotelAccessService hotelAccess,
+            RatePriceListRepository ratePriceListRepository
+    ) {
+        this.rateRepository = rateRepository;
+        this.roomCategoryRepository = roomCategoryRepository;
+        this.rateMapper = rateMapper;
+        this.priceService = priceService;
+        this.hotelAccess = hotelAccess;
+        this.ratePriceListRepository = ratePriceListRepository;
+    }
 
     public RateResponse create(RateRequest request) {
         RoomCategoryEntity category =
@@ -83,6 +114,8 @@ public class RateService {
 
     private RateResponse toResponse(RateEntity entity) {
         RateResponse response = rateMapper.toResponse(entity);
+        LocalDate today = LocalDate.now();
+        BigDecimal currentPrice = priceService.getCurrentPrice(entity.getId()).orElse(null);
 
         return new RateResponse(
                 response.id(),
@@ -90,8 +123,7 @@ public class RateService {
                 response.description(),
                 response.currency(),
                 response.categoryId(),
-                priceService.getCurrentPrice(entity.getId())
-                        .orElse(null),
+                currentPrice,
                 response.active()
         );
     }

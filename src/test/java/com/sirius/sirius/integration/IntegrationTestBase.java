@@ -126,8 +126,8 @@ public abstract class IntegrationTestBase {
                 categoryId, "BAR-" + suffix());
         Long hotelId = jdbc.queryForObject("select hotel_id from room_categories where id = ?", Long.class, categoryId);
         Long facilityId = id("""
-                insert into facilities (active, hotel_id, type, unit, name)
-                values (true, ?, 'STANDARD', 'night', 'Accommodation') returning id
+                insert into facilities (active, hotel_id, type, unit, name, service_category)
+                values (true, ?, 'STANDARD', 'night', 'Accommodation', 'ACCOMMODATION') returning id
                 """, hotelId);
         jdbc.update("""
                 insert into service_components (active, included, multiplier, sort_order, facility_id,
@@ -141,7 +141,7 @@ public abstract class IntegrationTestBase {
     protected Long room(Long hotelId, Long categoryId, String number) {
         return id("""
                 insert into rooms (floor, is_clean, category_id, hotel_id, room_number, room_view, status)
-                values (1, true, ?, ?, ?, 'CITY', 'AVAILABLE') returning id
+                values (1, true, ?, ?, ?, 'CITY', 'INSPECTED') returning id
                 """, categoryId, hotelId, number + suffix().substring(0, 3));
     }
 

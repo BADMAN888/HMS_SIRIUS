@@ -65,7 +65,8 @@ class AccrualServiceTest {
             accrualMapper,
             hotelAccess,
             Clock.systemUTC(),
-            idempotencyService
+            idempotencyService,
+            new TaxCalculationService()
     );
 
     @Test

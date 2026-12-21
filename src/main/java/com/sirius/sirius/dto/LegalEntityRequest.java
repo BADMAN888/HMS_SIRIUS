@@ -13,6 +13,17 @@ public record LegalEntityRequest(
         @NotBlank @Size(max = 255) String shortName,
         @NotBlank @Pattern(regexp = "\\d{8}", message = "ЄДРПОУ повинен містити 8 цифр") String edrpou,
         LocalDate registrationDate,
-        @NotNull OrganizationalLegalForm organizationalLegalForm
+        @NotNull OrganizationalLegalForm organizationalLegalForm,
+        Boolean vatPayer,
+        Boolean excisePayer
 ) {
+    public LegalEntityRequest(
+            String fullName,
+            String shortName,
+            String edrpou,
+            LocalDate registrationDate,
+            OrganizationalLegalForm organizationalLegalForm
+    ) {
+        this(fullName, shortName, edrpou, registrationDate, organizationalLegalForm, true, true);
+    }
 }

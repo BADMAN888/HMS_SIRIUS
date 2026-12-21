@@ -7,16 +7,21 @@ import com.sirius.sirius.exception.NotFoundException;
 import com.sirius.sirius.exception.ValidationException;
 import com.sirius.sirius.mappers.FacilityMapper;
 import com.sirius.sirius.store.entity.billing.FacilityEntity;
+import com.sirius.sirius.store.entity.billing.TaxRateEntity;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.enums.FacilityType;
+import com.sirius.sirius.store.enums.ServiceCategory;
 import com.sirius.sirius.store.enums.TaxStatus;
 import com.sirius.sirius.store.repository.FacilityRepository;
 import com.sirius.sirius.store.repository.HotelRepository;
+import com.sirius.sirius.store.repository.TaxRateRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -25,11 +30,15 @@ public class FacilityService {
 
     private final FacilityRepository facilityRepository;
     private final HotelRepository hotelRepository;
+    private final TaxRateRepository taxRateRepository;
     private final FacilityMapper facilityMapper;
     private final com.sirius.sirius.security.HotelAccessService hotelAccess;
 
     @Transactional
     public FacilityResponse create(FacilityRequest request) {
+        if (request != null && (request.type() == FacilityType.TAX || request.type() == FacilityType.TOURIST_TAX))
+            throw new ValidationException("Створюйте податки у вкладці «Бухгалтерія»");
+        request = normalize(request);
         validateFacility(request);
 
         HotelEntity hotel = getHotel(request.hotelId());
@@ -37,6 +46,7 @@ public class FacilityService {
 
         FacilityEntity facility = facilityMapper.toEntity(request);
         facility.setHotel(hotel);
+        facility.setTaxRates(resolveTaxRates(hotel.getId(), request.taxRateIds()));
 
         return facilityMapper.toResponse(
                 facilityRepository.save(facility)
@@ -70,7 +80,11 @@ public class FacilityService {
     @Transactional
     public FacilityResponse update(Long id, FacilityRequest request) {
         FacilityEntity facility = getFacility(id);
+        if (request != null && (request.type() == FacilityType.TAX || request.type() == FacilityType.TOURIST_TAX)
+                && !facility.isTouristTax() && facility.getType() != FacilityType.TAX)
+            throw new ValidationException("Створюйте податки у вкладці «Бухгалтерія»");
 
+        request = normalize(request);
         validateFacility(request);
 
         if (!facility.getHotel().getId().equals(request.hotelId())) {
@@ -80,6 +94,11 @@ public class FacilityService {
         }
 
         facilityMapper.updateEntity(request, facility);
+        if (request.taxRateIds() != null) {
+            facility.setTaxRates(resolveTaxRates(facility.getHotel().getId(), request.taxRateIds()));
+        } else if (request.type() == FacilityType.TAX) {
+            facility.getTaxRates().clear();
+        }
 
         return facilityMapper.toResponse(
                 facilityRepository.save(facility)
@@ -108,6 +127,18 @@ public class FacilityService {
         );
     }
 
+    private FacilityRequest normalize(FacilityRequest request) {
+        if (request == null) return null;
+        if (request.type() == FacilityType.TOURIST_TAX) {
+            return new FacilityRequest(request.hotelId(), request.name(), request.description(), request.unit(),
+                    request.active(), FacilityType.TAX, request.taxStatus(), null, null);
+        }
+        return new FacilityRequest(request.hotelId(), request.name(), request.description(), request.unit(),
+                request.active(), request.type(), request.taxStatus(),
+                request.category() != null ? request.category() : ServiceCategory.fromLegacyType(request.type()),
+                request.taxRateIds());
+    }
+
     private void validateFacility(FacilityRequest request) {
         if (request == null) {
             throw new ValidationException(
@@ -127,20 +158,45 @@ public class FacilityService {
             );
         }
 
-        if (request.type() != FacilityType.TOURIST_TAX
-                && request.taxStatus() != null) {
+        if (request.type() != FacilityType.TAX && request.taxStatus() != null) {
             throw new ValidationException(
-                    "Лише туристичний збір може мати податковий статус"
+                    "Лише послуга типу «Податок» може мати податковий статус"
             );
         }
 
-        if (request.type() == FacilityType.TOURIST_TAX
+        if (request.type() == FacilityType.TAX && request.category() != null) {
+            throw new ValidationException("Податок не належить до категорії послуг");
+        }
+        if (request.type() == FacilityType.TAX && request.taxRateIds() != null && !request.taxRateIds().isEmpty()) {
+            throw new ValidationException("До послуги типу «Податок» не можна прив'язувати інші податки");
+        }
+        if (request.type() != FacilityType.TAX && request.category() == null) {
+            throw new ValidationException("Оберіть категорію послуги");
+        }
+        if (request.type() != FacilityType.STANDARD && request.type() != FacilityType.TAX
+                && request.category() != ServiceCategory.fromLegacyType(request.type())) {
+            throw new ValidationException("Категорія не відповідає призначенню послуги");
+        }
+        if (request.type() == FacilityType.TAX && request.taxStatus() != null
                 && request.taxStatus() != TaxStatus.RESIDENT
                 && request.taxStatus() != TaxStatus.NON_RESIDENT) {
             throw new ValidationException(
                     "Для туристичного збору необхідно вказати RESIDENT або NON_RESIDENT"
             );
         }
+    }
+
+    private Set<TaxRateEntity> resolveTaxRates(Long hotelId, Set<Long> taxRateIds) {
+        if (taxRateIds == null || taxRateIds.isEmpty()) {
+            return new HashSet<>();
+        }
+        List<TaxRateEntity> found = taxRateRepository.findAllByIdInAndHotelId(taxRateIds, hotelId);
+        if (found.size() != taxRateIds.size()) {
+            throw new ValidationException("Деякі обрані податкові ставки не знайдені або належать іншому готелю");
+        }
+        if (found.stream().anyMatch(r -> r.getTaxType() == com.sirius.sirius.store.enums.TaxType.TOURIST_TAX))
+            throw new ValidationException("Туристичний збір налаштовується окремим правилом");
+        return new HashSet<>(found);
     }
 
     private FacilityEntity getFacility(Long id) {

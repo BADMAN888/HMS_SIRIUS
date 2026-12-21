@@ -9,6 +9,11 @@ import com.sirius.sirius.mappers.PriceMapper;
 import com.sirius.sirius.store.entity.billing.PriceEntity;
 import com.sirius.sirius.store.entity.billing.RateEntity;
 import com.sirius.sirius.store.entity.billing.RatePriceListEntity;
+import com.sirius.sirius.store.entity.billing.PriceListEntity;
+import com.sirius.sirius.store.enums.ComponentPriceSource;
+import com.sirius.sirius.store.enums.FacilityType;
+import com.sirius.sirius.store.repository.PriceListItemRepository;
+import com.sirius.sirius.store.repository.ServiceComponentRepository;
 import com.sirius.sirius.store.repository.PriceRepository;
 import com.sirius.sirius.store.repository.RatePriceListRepository;
 import com.sirius.sirius.store.repository.RateRepository;
@@ -32,6 +37,8 @@ public class PriceService {
     private final PriceMapper priceMapper;
     private final Clock clock;
     private final RatePriceListRepository ratePriceListRepository;
+    private final PriceListItemRepository priceListItemRepository;
+    private final ServiceComponentRepository componentRepository;
 
     public PriceService(
             PriceRepository priceRepository,
@@ -39,10 +46,9 @@ public class PriceService {
             PriceMapper priceMapper,
             Clock clock
     ) {
-        this(priceRepository, rateRepository, priceMapper, clock, null);
+        this(priceRepository, rateRepository, priceMapper, clock, null, null, null);
     }
 
-    @Autowired
     public PriceService(
             PriceRepository priceRepository,
             RateRepository rateRepository,
@@ -50,11 +56,32 @@ public class PriceService {
             Clock clock,
             RatePriceListRepository ratePriceListRepository
     ) {
+        this(priceRepository, rateRepository, priceMapper, clock, ratePriceListRepository, null, null);
+    }
+
+    @Autowired
+    public PriceService(PriceRepository priceRepository, RateRepository rateRepository, PriceMapper priceMapper,
+                        Clock clock, RatePriceListRepository ratePriceListRepository,
+                        PriceListItemRepository priceListItemRepository, ServiceComponentRepository componentRepository) {
         this.priceRepository = priceRepository;
         this.rateRepository = rateRepository;
         this.priceMapper = priceMapper;
         this.clock = clock;
         this.ratePriceListRepository = ratePriceListRepository;
+        this.priceListItemRepository = priceListItemRepository;
+        this.componentRepository = componentRepository;
+    }
+
+    public Optional<BigDecimal> accommodationPrice(Long rateId, PriceListEntity list) {
+        if (componentRepository == null || priceListItemRepository == null) return Optional.ofNullable(list.getBasePrice());
+        var components = componentRepository.findAllByRateIdAndActiveTrueOrderBySortOrderAscIdAsc(rateId);
+        var accommodation = components.stream().filter(c -> c.getFacility().getType() == FacilityType.ACCOMMODATION).findFirst();
+        if (accommodation.isPresent()) {
+            return priceListItemRepository.findByPriceListIdAndFacilityId(list.getId(), accommodation.get().getFacility().getId())
+                    .map(item -> item.getPrice());
+        }
+        return components.stream().anyMatch(c -> c.getPriceSource() == ComponentPriceSource.RATE_PRICE)
+                ? Optional.ofNullable(list.getBasePrice()) : Optional.empty();
     }
 
     @Transactional
@@ -117,7 +144,7 @@ public class PriceService {
                 return new PriceResponse(
                         null,
                         rateId,
-                        active.getPriceList().getBasePrice(),
+                        accommodationPrice(rateId, active.getPriceList()).orElseThrow(() -> new ConflictException("Не задано ціну проживання у прайскуранті")),
                         active.getValidFrom(),
                         active.getValidTo()
                 );
@@ -141,7 +168,8 @@ public class PriceService {
                     ratePriceListRepository.findApplicablePriceLists(rateId, date), date
             );
             if (activeOpt.isPresent()) {
-                return activeOpt.get().getPriceList().getBasePrice();
+                return accommodationPrice(rateId, activeOpt.get().getPriceList())
+                        .orElseThrow(() -> new ConflictException("Не задано ціну проживання у прайскуранті"));
             }
         }
         return findPriceEntityForDate(rateId, date).getPrice();
@@ -157,7 +185,7 @@ public class PriceService {
                     ratePriceListRepository.findApplicablePriceLists(rateId, today), today
             );
             if (activeOpt.isPresent()) {
-                return Optional.of(activeOpt.get().getPriceList().getBasePrice());
+                return accommodationPrice(rateId, activeOpt.get().getPriceList());
             }
         }
 

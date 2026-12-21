@@ -1,8 +1,8 @@
 package com.sirius.sirius.store.enums;
 
 public enum RoomStatus {
-    AVAILABLE,
+    INSPECTED,
     OCCUPIED,
-    CLEANING,
+    PENDING,
     DIRTY
 }

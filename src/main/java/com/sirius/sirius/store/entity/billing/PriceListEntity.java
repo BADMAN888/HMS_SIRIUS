@@ -42,7 +42,7 @@ public class PriceListEntity {
     @Column(nullable = false, length = 3)
     String currency;
 
-    @Column(name = "base_price", nullable = false, precision = 12, scale = 2)
+    @Column(name = "base_price", precision = 12, scale = 2)
     BigDecimal basePrice;
 
     @Column(nullable = false)
