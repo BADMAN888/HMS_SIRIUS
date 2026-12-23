@@ -3,6 +3,7 @@ package com.sirius.sirius.store.entity.billing;
 import com.sirius.sirius.store.entity.hotel.HotelEntity;
 import com.sirius.sirius.store.enums.OrganizationalLegalForm;
 import jakarta.persistence.*;
+import com.sirius.sirius.store.enums.Nationality;
 import jakarta.validation.constraints.Pattern;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -35,6 +36,13 @@ public class LegalEntityEntity {
     @Pattern(regexp = "\\d{8}", message = "ЄДРПОУ повинен містити 8 цифр")
     @Column(name = "edrpou", nullable = false, length = 8)
     private String edrpou;
+
+    @Column(length = 500)
+    private String address;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 80)
+    private Nationality country;
 
     @Column(name = "registration_date")
     private LocalDate registrationDate;

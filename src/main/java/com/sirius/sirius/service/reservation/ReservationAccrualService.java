@@ -68,6 +68,8 @@ public class ReservationAccrualService {
     private final PriceListItemRepository priceListItemRepository;
     private TaxCalculationService taxCalculationService = new TaxCalculationService();
     private TouristTaxRuleService touristTaxRules;
+    private com.sirius.sirius.service.billing.CompanyFinanceService companyFinance;
+    @Autowired(required = false) public void setCompanyFinance(com.sirius.sirius.service.billing.CompanyFinanceService service) { companyFinance = service; }
 
     @Autowired(required = false)
     public void setTouristTaxRules(TouristTaxRuleService touristTaxRules) {
@@ -272,6 +274,7 @@ public class ReservationAccrualService {
                     ? name : name + " — " + row.getName());
         }
         accrualRepository.saveAll(rows);
+        if (companyFinance != null) companyFinance.routeNew(rows);
         activeChargeNames.add(name);
     }
 
@@ -312,6 +315,7 @@ public class ReservationAccrualService {
                 .accruedAt(LocalDateTime.now(clock)).build();
         taxCalculationService.applyTaxes(accrual, facility, null);
         accrualRepository.save(accrual);
+        if (companyFinance != null) companyFinance.routeNew(List.of(accrual));
         activeChargeNames.add(name);
     }
 
@@ -403,6 +407,7 @@ public class ReservationAccrualService {
 
         if (!accruals.isEmpty()) {
             accrualRepository.saveAll(accruals);
+            if (companyFinance != null) companyFinance.routeNew(accruals);
         }
     }
 

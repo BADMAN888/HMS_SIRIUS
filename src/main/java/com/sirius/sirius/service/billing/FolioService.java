@@ -95,6 +95,7 @@ public class FolioService {
     public FolioResponse updateParties(Long folioId, FolioPartiesRequest request) {
         FolioEntity folio = findFolioForUpdate(folioId);
         ensureFolioIsOpen(folio);
+        if (folio.getCompany() != null) throw new ConflictException("Реквізити рахунку компанії змінюються у картці компанії");
         CustomerEntity recipient = findCustomer(request.recipientId());
         if (folio.getGroupBooking() != null && request.reservationId() == null) {
             folio.setRecipient(recipient);
@@ -192,6 +193,7 @@ public class FolioService {
     ) {
         FolioEntity folio = findFolioForUpdate(folioId);
         ensureFolioIsOpen(folio);
+        if (folio.getCompany() != null) throw new ConflictException("Використайте перенесення в картці компанії");
 
         if (accrualIds == null || accrualIds.isEmpty()) {
             throw new ValidationException(
@@ -297,6 +299,10 @@ public class FolioService {
             );
         }
 
+        if (folio.getCompany() != null && folioRepository.findFirstByCompanyIdAndHotelIdAndStatusOrderByIdDesc(
+                folio.getCompany().getId(), folio.getHotel().getId(), FolioStatus.OPEN).isPresent()) {
+            throw new ConflictException("Компанія вже має відкритий рахунок у цьому готелі");
+        }
         folio.setStatus(FolioStatus.OPEN);
         folio.setClosedAt(null);
 

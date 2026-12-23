@@ -17,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 
 public interface ReservationRepository
         extends JpaRepository<ReservationEntity, Long> {
+    Page<ReservationEntity> findAllByOperatorCompanyIdAndRoom_Hotel_Id(Long companyId, Long hotelId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

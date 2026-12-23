@@ -58,6 +58,18 @@ public class AccrualController {
                 .body(result.getContent());
     }
 
+    @PreAuthorize("@hotelAccess.canAccessHotel(#p0)")
+    @GetMapping("/hotel/{hotelId}")
+    public ResponseEntity<List<AccrualResponse>> getByHotelId(
+            @PathVariable @Positive Long hotelId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size
+    ) {
+        var result = accrualService.getByHotelId(hotelId, ApiPagination.request(page, size));
+        return ResponseEntity.ok().header("X-Total-Count", Long.toString(result.getTotalElements()))
+                .body(result.getContent());
+    }
+
     @PreAuthorize("@hotelAccess.canAccessAccrual(#p0)")
     @GetMapping("/{id}")
     public ResponseEntity<AccrualResponse> getById(

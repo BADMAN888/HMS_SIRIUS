@@ -48,6 +48,10 @@ public class FolioEntity {
     CustomerEntity payer;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "company_id")
+    CompanyEntity company;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "service_provider_id")
     LegalEntityEntity serviceProvider;
 

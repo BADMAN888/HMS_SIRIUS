@@ -26,6 +26,12 @@ public class CompanyService {
     private final LegalEntityRepository legalEntityRepository;
     private final CompanyMapper companyMapper;
     private final HotelAccessService hotelAccess;
+    private CompanyHistoryService history;
+    private com.sirius.sirius.security.CurrentUser currentUser;
+    private java.time.Clock clock = java.time.Clock.systemDefaultZone();
+    @org.springframework.beans.factory.annotation.Autowired(required = false) public void setHistory(CompanyHistoryService h) { history = h; }
+    @org.springframework.beans.factory.annotation.Autowired(required = false) public void setCurrentUser(com.sirius.sirius.security.CurrentUser u) { currentUser = u; }
+    @org.springframework.beans.factory.annotation.Autowired public void setClock(java.time.Clock c) { clock = c; }
 
     @Transactional
     public CompanyResponse create(CompanyRequest request) {
@@ -38,23 +44,27 @@ public class CompanyService {
         }
         CompanyEntity entity = companyMapper.toEntity(request);
         entity.setLegalEntity(legalEntity);
+        var now = java.time.LocalDateTime.now(clock);
+        var user = currentUser == null ? null : currentUser.getOrNull();
+        entity.setCreatedBy(user); entity.setUpdatedBy(user); entity.setCreatedAt(now); entity.setUpdatedAt(now);
         CompanyEntity savedEntity = companyRepository.save(entity);
 
-        return companyMapper.toResponse(savedEntity);
+        if (history != null) history.record(savedEntity, "created", null, legalEntity.getShortName());
+        return toResponse(savedEntity);
     }
 
     public List<CompanyResponse> findAll() {
         return companyRepository.findAll()
                 .stream()
                 .filter(c -> hotelAccess.isAdmin() || canAccessLegalEntity(c.getLegalEntity()))
-                .map(companyMapper::toResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
     public CompanyResponse findById(Long id) {
         CompanyEntity company = getCompany(id);
         ensureLegalEntityAccess(company.getLegalEntity());
-        return companyMapper.toResponse(company);
+        return toResponse(company);
     }
 
     @Transactional
@@ -71,20 +81,66 @@ public class CompanyService {
             );
         }
 
+        if (history != null) history.record(entity, "legalEntity", entity.getLegalEntity().getId(), legalEntity.getId());
         companyMapper.updateEntity(request, entity);
         entity.setLegalEntity(legalEntity);
 
         CompanyEntity updatedEntity = companyRepository.save(entity);
 
-        return companyMapper.toResponse(updatedEntity);
+        return toResponse(updatedEntity);
     }
 
     @Transactional
     public void deactivate(Long id) {
         CompanyEntity entity = getCompany(id);
         ensureLegalEntityAccess(entity.getLegalEntity());
+        if (history != null) history.record(entity, "active", entity.isActive(), false);
         entity.setActive(false);
         companyRepository.save(entity);
+    }
+
+    @Transactional
+    public CompanyResponse updateCard(Long id, com.sirius.sirius.dto.CompanyFinanceDtos.CardUpdate request) {
+        var company = getCompany(id);
+        ensureLegalEntityAccess(company.getLegalEntity());
+        String website = clean(request.website());
+        if (website != null) {
+            try {
+                var uri = java.net.URI.create(website);
+                if (!("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())) || uri.getHost() == null)
+                    throw new IllegalArgumentException();
+            } catch (IllegalArgumentException ex) { throw new com.sirius.sirius.exception.ValidationException("Вкажіть коректний URL вебсайту"); }
+        }
+        var type = request.companyType() == null ? com.sirius.sirius.store.enums.CompanyType.OTHER : request.companyType();
+        if (history != null) {
+            history.record(company, "note", company.getNote(), request.note());
+            history.record(company, "name", company.getName(), clean(request.name()));
+            history.record(company, "companyType", company.getCompanyType(), type);
+            history.record(company, "website", company.getWebsite(), website);
+            history.record(company, "defaultLanguage", company.getDefaultLanguage(), clean(request.defaultLanguage()));
+        }
+        company.setNote(request.note()); company.setName(clean(request.name())); company.setCompanyType(type);
+        company.setWebsite(website); company.setDefaultLanguage(clean(request.defaultLanguage()));
+        return toResponse(companyRepository.save(company));
+    }
+
+    @Transactional
+    public CompanyResponse activate(Long id) {
+        var company = getCompany(id);
+        ensureLegalEntityAccess(company.getLegalEntity());
+        if (history != null) history.record(company, "active", company.isActive(), true);
+        company.setActive(true);
+        return toResponse(companyRepository.save(company));
+    }
+
+    private String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
+
+    private CompanyResponse toResponse(CompanyEntity company) {
+        var response = companyMapper.toResponse(company);
+        if (history == null || response.updatedByName() != null || company.getId() == null) return response;
+        return history.latestEdit(company.getId())
+                .map(edit -> response.withLastEditor(edit.getUserName(), edit.getChangedAt()))
+                .orElse(response);
     }
 
     private CompanyEntity getCompany(Long id) {

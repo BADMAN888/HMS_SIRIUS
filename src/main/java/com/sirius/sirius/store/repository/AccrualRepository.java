@@ -13,6 +13,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 public interface AccrualRepository extends JpaRepository<AccrualEntity, Long> {
+    org.springframework.data.domain.Page<AccrualEntity> findAllByReservation_OperatorCompany_IdAndHotel_IdAndReversedFalseAndReversalOfIsNull(
+            Long companyId, Long hotelId, org.springframework.data.domain.Pageable pageable);
 
     List<AccrualEntity> findAllByFolioId(Long folioId);
 

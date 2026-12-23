@@ -25,6 +25,7 @@ import com.sirius.sirius.security.HotelAccessService;
 import com.sirius.sirius.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,6 +39,8 @@ import java.util.List;
 @RequiredArgsConstructor
 @Transactional
 public class PaymentService {
+    private LedgerService ledger;
+    @Autowired(required = false) public void setLedger(LedgerService ledger) { this.ledger = ledger; }
 
     private final PaymentRepository paymentRepository;
     private final IdempotencyChecker idempotencyChecker;
@@ -81,6 +84,7 @@ public class PaymentService {
                 .build();
 
         PaymentEntity saved = paymentRepository.save(payment);
+        if (ledger != null) ledger.postPayment(saved);
         cashRegisterService.recordPayment(saved);
 
         folio.addPayment(saved);
@@ -195,6 +199,7 @@ public class PaymentService {
                 .build();
 
         PaymentEntity saved = paymentRepository.save(refund);
+        if (ledger != null) ledger.postPayment(saved);
         cashRegisterService.recordPayment(saved);
 
         folio.addPayment(saved);

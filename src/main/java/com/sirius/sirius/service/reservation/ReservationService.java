@@ -81,6 +81,7 @@ public class ReservationService {
 
         var operatorCompany =
                 validationService.findCompany(request.operatorCompanyId());
+        if (operatorCompany != null && !operatorCompany.isActive()) throw new com.sirius.sirius.exception.ConflictException("Компанія-оператор закрита");
 
         reassignUnlockedReservations(
                 null,
@@ -233,6 +234,7 @@ public class ReservationService {
 
         var operatorCompany =
                 validationService.findCompany(request.operatorCompanyId());
+        if (operatorCompany != null && !operatorCompany.isActive() && (reservation.getOperatorCompany() == null || !reservation.getOperatorCompany().getId().equals(operatorCompany.getId()))) throw new com.sirius.sirius.exception.ConflictException("Компанія-оператор закрита");
 
         Set<ProfileEntity> guests =
                 guestService.findGuests(request.guestIds());

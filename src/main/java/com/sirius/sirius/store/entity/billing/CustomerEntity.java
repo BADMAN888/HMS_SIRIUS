@@ -23,10 +23,6 @@ public abstract class CustomerEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @OneToMany(
-            mappedBy = "customer",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
+    @OneToMany(mappedBy = "customer")
     private List<BalanceAccountEntity> balanceAccounts = new ArrayList<>();
 }

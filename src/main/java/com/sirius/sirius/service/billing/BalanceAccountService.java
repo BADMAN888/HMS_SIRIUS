@@ -26,6 +26,7 @@ import com.sirius.sirius.store.repository.PaymentRepository;
 import com.sirius.sirius.store.repository.ProfileRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -36,6 +37,8 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class BalanceAccountService {
+    private LedgerService ledger;
+    @Autowired(required = false) public void setLedger(LedgerService ledger) { this.ledger = ledger; }
 
     private final BalanceAccountRepository balanceAccountRepository;
     private final BalanceTransactionRepository balanceTransactionRepository;
@@ -358,6 +361,7 @@ public class BalanceAccountService {
                 .build();
 
         PaymentEntity savedPayment = paymentRepository.save(payment);
+        if (ledger != null) ledger.postPayment(savedPayment);
 
         folio.addPayment(savedPayment);
 
@@ -443,6 +447,7 @@ public class BalanceAccountService {
                 .performedBy(currentUser.getOrNull())
                 .amount(amount).description(description).paidAt(LocalDateTime.now(clock)).build();
         PaymentEntity savedPayment = paymentRepository.save(payment);
+        if (ledger != null) ledger.postPayment(savedPayment);
         folio.addPayment(savedPayment);
         balanceAccountRepository.save(account);
         folioRepository.save(folio);

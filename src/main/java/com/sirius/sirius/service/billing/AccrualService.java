@@ -52,6 +52,8 @@ public class AccrualService {
     private final Clock clock;
     private final AccrualIdempotencyService idempotencyService;
     private final TaxCalculationService taxCalculationService;
+    private CompanyFinanceService companyFinance;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) public void setCompanyFinance(CompanyFinanceService service) { companyFinance = service; }
 
     public AccrualResponse getById(Long id) {
         if (!hotelAccess.canAccessAccrual(id)) {
@@ -171,6 +173,7 @@ public class AccrualService {
                 .build();
         taxCalculationService.applyTaxes(accrual, facility, folio == null ? null : folio.getServiceProvider());
 
+        if (companyFinance != null) companyFinance.validateDirect(folio, accrual.getAmount());
         AccrualEntity savedAccrual = accrualRepository.save(accrual);
 
         if (folio != null) {
@@ -179,6 +182,7 @@ public class AccrualService {
             folioRepository.save(folio);
         }
 
+        if (companyFinance != null) companyFinance.routeNew(List.of(savedAccrual));
         return accrualMapper.toResponse(savedAccrual);
     }
     @Transactional

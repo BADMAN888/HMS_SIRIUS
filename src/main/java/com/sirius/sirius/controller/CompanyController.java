@@ -55,6 +55,15 @@ public class CompanyController {
         return ResponseEntity.ok(companyService.update(id, request));
     }
 
+    @PatchMapping("/{id}/card")
+    public CompanyResponse updateCard(@PathVariable @Positive Long id,
+            @Valid @RequestBody com.sirius.sirius.dto.CompanyFinanceDtos.CardUpdate request) {
+        return companyService.updateCard(id, request);
+    }
+
+    @PatchMapping("/{id}/activate")
+    public CompanyResponse activate(@PathVariable @Positive Long id) { return companyService.activate(id); }
+
     @PatchMapping("/{id}/deactivate")
     public ResponseEntity<Void> deactivate(
             @PathVariable @Positive Long id

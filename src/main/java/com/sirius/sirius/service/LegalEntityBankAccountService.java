@@ -35,7 +35,7 @@ public class LegalEntityBankAccountService {
     @Transactional
     public BankAccountResponse create(Long entityId, BankAccountRequest request) {
         requireAdmin();
-        var entity = entities.findById(entityId).orElseThrow(() -> new NotFoundException("Юридичну особу не знайдено"));
+        var entity = entities.findByIdForUpdate(entityId).orElseThrow(() -> new NotFoundException("Юридичну особу не знайдено"));
         var account = new LegalEntityBankAccount();
         account.setLegalEntity(entity);
         apply(account, entityId, request);
@@ -45,6 +45,7 @@ public class LegalEntityBankAccountService {
     @Transactional
     public BankAccountResponse update(Long entityId, Long id, BankAccountRequest request) {
         requireAdmin();
+        entities.findByIdForUpdate(entityId).orElseThrow(() -> new NotFoundException("Юридичну особу не знайдено"));
         var account = accounts.findByIdAndLegalEntityId(id, entityId)
                 .orElseThrow(() -> new NotFoundException("Банківський рахунок не знайдено"));
         apply(account, entityId, request);
@@ -72,12 +73,24 @@ public class LegalEntityBankAccountService {
         account.setIban(iban);
         account.setBankName(request.bankName().trim());
         account.setCurrency(currency);
-        account.setActive(request.active());
+        String swift = request.swift() == null || request.swift().isBlank() ? null : request.swift().trim().toUpperCase(Locale.ROOT);
+        if (swift != null && !swift.matches("[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?"))
+            throw new ValidationException("Некоректний SWIFT/BIC");
+        boolean primary = request.primary() == null ? account.isPrimary() : request.primary();
+        if (primary && !request.active()) throw new ValidationException("Основний рахунок має бути активним");
+        if (primary) {
+            accounts.findAllByLegalEntityIdOrderByIdAsc(entityId).stream()
+                    .filter(a -> a.isPrimary() && !java.util.Objects.equals(a.getId(), account.getId()))
+                    .forEach(a -> a.setPrimary(false));
+            accounts.flush();
+        }
+        account.setSwift(swift); account.setAccountName(request.accountName());
+        account.setPrimary(primary); account.setActive(request.active());
     }
 
     private BankAccountResponse response(LegalEntityBankAccount account) {
         return new BankAccountResponse(account.getId(), account.getLegalEntity().getId(), account.getIban(),
-                account.getBankName(), account.getCurrency(), account.isActive());
+                account.getBankName(), account.getCurrency(), account.isActive(), account.getSwift(), account.getAccountName(), account.isPrimary());
     }
 
     static boolean validIban(String iban) {

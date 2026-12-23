@@ -25,6 +25,8 @@ public class LegalEntityService {
     private final HotelRepository hotelRepository;
     private final LegalEntityMapper legalEntityMapper;
     private final HotelAccessService hotelAccess;
+    private CompanyHistoryService companyHistory;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) public void setCompanyHistory(CompanyHistoryService history) { this.companyHistory = history; }
 
     @Transactional
     public LegalEntityResponse create(LegalEntityRequest request) {
@@ -69,8 +71,11 @@ public class LegalEntityService {
         if (legalEntityRepository.existsByEdrpouAndIdNot(request.edrpou(), id)) {
             throw new ConflictException("Legal entity with this EDRPOU already exists");
         }
+        var before = companyHistory == null ? null : companyHistory.snapshot(entity);
         legalEntityMapper.updateEntity(request, entity);
-        return legalEntityMapper.toResponse(legalEntityRepository.save(entity));
+        var saved = legalEntityRepository.save(entity);
+        if (companyHistory != null) companyHistory.legalChanged(id, before, saved);
+        return legalEntityMapper.toResponse(saved);
     }
 
     @Transactional

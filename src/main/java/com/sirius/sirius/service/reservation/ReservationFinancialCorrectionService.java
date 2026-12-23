@@ -30,6 +30,8 @@ import com.sirius.sirius.store.repository.PaymentRepository;
 import com.sirius.sirius.store.repository.ProfileRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.sirius.sirius.service.billing.LedgerService;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -44,6 +46,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Transactional
 public class ReservationFinancialCorrectionService {
+    private LedgerService ledger;
+    @Autowired(required = false) public void setLedger(LedgerService ledger) { this.ledger = ledger; }
 
     private static final int MAX_DESCRIPTION_LENGTH = 255;
 
@@ -156,6 +160,11 @@ public class ReservationFinancialCorrectionService {
 
             PaymentEntity savedReversal =
                     paymentRepository.save(reversal);
+            if (ledger != null) {
+                if (request.type() == ReservationFinancialCorrectionType.TRANSFER_TO_ADVANCE)
+                    ledger.transferPaymentToAdvance(savedReversal);
+                else ledger.postPayment(savedReversal);
+            }
 
             folio.addPayment(savedReversal);
 

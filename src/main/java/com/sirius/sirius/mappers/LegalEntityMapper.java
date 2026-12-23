@@ -27,5 +27,7 @@ public interface LegalEntityMapper {
     @Mapping(target = "hotels", ignore = true)
     @Mapping(target = "vatPayer", expression = "java(request.vatPayer() == null ? entity.isVatPayer() : request.vatPayer())")
     @Mapping(target = "excisePayer", expression = "java(request.excisePayer() == null ? entity.isExcisePayer() : request.excisePayer())")
+    @Mapping(target = "address", expression = "java(request.address() == null ? entity.getAddress() : request.address())")
+    @Mapping(target = "country", expression = "java(request.address() == null ? entity.getCountry() : request.country())")
     void updateEntity(LegalEntityRequest request, @MappingTarget LegalEntityEntity entity);
 }

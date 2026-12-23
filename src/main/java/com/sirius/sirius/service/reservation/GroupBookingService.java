@@ -105,7 +105,7 @@ public class GroupBookingService {
             group.setSourceCompany(requireCompany(request.sourceCompanyId(), hotel.getId()));
         }
         if (request.operatorCompanyId() != null) {
-            group.setOperatorCompany(requireCompany(request.operatorCompanyId(), hotel.getId()));
+            group.setOperatorCompany(requireOpenOperator(request.operatorCompanyId(), hotel.getId()));
         }
         if (request.rateId() != null) {
             group.setRate(requireRate(request.rateId(), hotel.getId()));
@@ -188,7 +188,8 @@ public class GroupBookingService {
             group.setSourceCompany(null);
         }
         if (request.operatorCompanyId() != null) {
-            group.setOperatorCompany(requireCompany(request.operatorCompanyId(), group.getHotel().getId()));
+            group.setOperatorCompany(group.getOperatorCompany() != null && group.getOperatorCompany().getId().equals(request.operatorCompanyId())
+                    ? group.getOperatorCompany() : requireOpenOperator(request.operatorCompanyId(), group.getHotel().getId()));
         } else {
             group.setOperatorCompany(null);
         }
@@ -821,6 +822,12 @@ public class GroupBookingService {
             throw new ForbiddenException("Менеджер групи має належати вибраному готелю");
         }
         return user;
+    }
+
+    private CompanyEntity requireOpenOperator(Long companyId, Long hotelId) {
+        var company = requireCompany(companyId, hotelId);
+        if (!company.isActive()) throw new ConflictException("Компанія-оператор закрита");
+        return company;
     }
 
     private CompanyEntity requireCompany(Long companyId, Long hotelId) {

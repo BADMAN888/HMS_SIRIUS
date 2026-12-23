@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface FolioRepository extends JpaRepository<FolioEntity, Long> {
+    List<FolioEntity> findAllByCompanyIdAndHotelIdOrderByIdDesc(Long companyId, Long hotelId);
+    Optional<FolioEntity> findFirstByCompanyIdAndHotelIdAndStatusOrderByIdDesc(Long companyId, Long hotelId, FolioStatus status);
 
     List<FolioEntity> findAllByReservationId(Long reservationId);
 

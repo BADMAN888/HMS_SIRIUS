@@ -2,6 +2,7 @@ package com.sirius.sirius.dto;
 
 import com.sirius.sirius.store.enums.OrganizationalLegalForm;
 
+import com.sirius.sirius.store.enums.Nationality;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -16,6 +17,8 @@ public record LegalEntityResponse(
         boolean vatPayer,
         boolean excisePayer,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String address,
+        Nationality country
 ) {
 }

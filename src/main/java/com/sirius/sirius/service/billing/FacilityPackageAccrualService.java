@@ -49,6 +49,8 @@ public class FacilityPackageAccrualService {
     private final FolioRepository folioRepository;
     private final CustomerRepository customerRepository;
     private final AccrualRepository accrualRepository;
+    private CompanyFinanceService companyFinance;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) public void setCompanyFinance(CompanyFinanceService service) { companyFinance = service; }
     private final FacilityPriceService facilityPriceService;
     private final AccrualMapper accrualMapper;
     private final Clock clock;
@@ -120,6 +122,7 @@ public class FacilityPackageAccrualService {
             row.setIdempotencyKey(request.idempotencyKey());
             row.setIdempotencyHash(requestHash);
         });
+        if (companyFinance != null) companyFinance.validateDirect(folio, rows.stream().map(AccrualEntity::getAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add));
         List<AccrualEntity> saved = accrualRepository.saveAll(rows);
         if (folio != null) {
             for (AccrualEntity accrual : saved) {
@@ -129,6 +132,7 @@ public class FacilityPackageAccrualService {
             folio.recalculateTotalAmount();
             folioRepository.save(folio);
         }
+        if (companyFinance != null) companyFinance.routeNew(saved);
         return saved.stream().map(accrualMapper::toResponse).toList();
     }
 

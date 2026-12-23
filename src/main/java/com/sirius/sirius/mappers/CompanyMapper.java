@@ -24,6 +24,10 @@ public interface CompanyMapper {
     @Mapping(target = "organizationalLegalForm", source = "legalEntity.organizationalLegalForm")
     @Mapping(target = "createdAt", source = "legalEntity.createdAt")
     @Mapping(target = "updatedAt", source = "legalEntity.updatedAt")
+    @Mapping(target = "createdByName", source = "createdBy.fullName")
+    @Mapping(target = "updatedByName", source = "updatedBy.fullName")
+    @Mapping(target = "companyCreatedAt", source = "createdAt")
+    @Mapping(target = "companyUpdatedAt", source = "updatedAt")
     CompanyResponse toResponse(CompanyEntity entity);
 
     @Mapping(target = "legalEntity", ignore = true)

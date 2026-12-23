@@ -29,6 +29,10 @@ public class LegalEntityBankAccount {
     @Column(nullable = false, length = 3)
     private String currency;
 
+    @Column(length = 11) private String swift;
+    @Column(name = "account_name", length = 255) private String accountName;
+    @Column(name = "is_primary", nullable = false) private boolean primary;
+
     @Column(nullable = false)
     private boolean active = true;
 }

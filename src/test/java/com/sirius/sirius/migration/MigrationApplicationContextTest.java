@@ -128,6 +128,10 @@ class MigrationApplicationContextTest {
     @Autowired private LedgerService ledger;
     @Autowired private FolioDocumentService documents;
     @Autowired private TaxInvoiceDraftService taxDrafts;
+    @Autowired private com.sirius.sirius.service.billing.CompanyFinanceService companyFinance;
+    @Autowired private com.sirius.sirius.service.CompanyService companyService;
+    @Autowired private com.sirius.sirius.service.CompanyDirectoryService companyDirectory;
+    @Autowired private com.sirius.sirius.service.LegalEntityBankAccountService companyBanks;
 
     @Autowired
     private PaymentRepository paymentRepository;
@@ -152,11 +156,11 @@ class MigrationApplicationContextTest {
         assertThat(flyway.info().all())
                 .filteredOn(info -> info.getVersion() != null)
                 .extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37");
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from " + schema + ".flyway_schema_history where success = true", Integer.class))
-                .isEqualTo(35);
+                .isEqualTo(37);
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from pg_constraint c "
                         + "join pg_class t on t.oid = c.conrelid "
@@ -234,6 +238,102 @@ class MigrationApplicationContextTest {
         var balances=ledger.trialBalance(h,e,null,null);
         assertThat(balances.stream().map(LedgerDtos.Balance::debit).reduce(BigDecimal.ZERO,BigDecimal::add))
                 .isEqualByComparingTo(balances.stream().map(LedgerDtos.Balance::credit).reduce(BigDecimal.ZERO,BigDecimal::add));
+    }
+
+    @Test
+    @Transactional
+    void companyTransfersRespectLimitAndKeepReservationHistory() {
+        when(hotelAccess.canAccessHotel(anyLong())).thenReturn(true);
+        when(hotelAccess.isAdmin()).thenReturn(true);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        var hotel = new HotelEntity(); hotel.setHotelName("Company " + suffix); entityManager.persist(hotel);
+        var provider = new LegalEntityEntity(); provider.setFullName("Provider"); provider.setShortName("Provider");
+        provider.setEdrpou(String.format("%08d", java.util.concurrent.ThreadLocalRandom.current().nextInt(100000000)));
+        provider.setOrganizationalLegalForm(OrganizationalLegalForm.LLC); entityManager.persist(provider);
+        hotel.getLegalEntities().add(provider);
+        var operator = new LegalEntityEntity(); operator.setFullName("Operator"); operator.setShortName("Operator");
+        operator.setEdrpou(String.format("%08d", java.util.concurrent.ThreadLocalRandom.current().nextInt(100000000)));
+        operator.setOrganizationalLegalForm(OrganizationalLegalForm.LLC); entityManager.persist(operator);
+        var company = new CompanyEntity(); company.setLegalEntity(operator); entityManager.persist(company);
+        var category = new RoomCategoryEntity(); category.setName("Standard"); category.setHotel(hotel); entityManager.persist(category);
+        var room = new RoomEntity(); room.setRoomNumber("1"); room.setFloor(1); room.setStatus(RoomStatus.INSPECTED);
+        room.setRoomView(RoomView.CITY); room.setHotel(hotel); room.setCategory(category); entityManager.persist(room);
+        var rate = new RateEntity(); rate.setName("Rate"); rate.setCurrency("UAH"); rate.setActive(true);
+        rate.setCategory(category); entityManager.persist(rate);
+        var reservation = com.sirius.sirius.store.entity.reservation.ReservationEntity.builder()
+                .confirmationNumber(suffix).room(room).paymentCategory(category).rate(rate).operatorCompany(company)
+                .checkIn(LocalDateTime.of(2035, 1, 1, 14, 0)).checkOut(LocalDateTime.of(2035, 1, 3, 12, 0))
+                .adults(1).children(0).status(com.sirius.sirius.store.enums.ReservationStatus.RESERVED)
+                .createdAt(LocalDateTime.now()).build();
+        entityManager.persist(reservation); entityManager.flush();
+        Long h = hotel.getId(), c = company.getId();
+        companyFinance.save(c, h, new com.sirius.sirius.dto.CompanyFinanceDtos.SettingsRequest(new BigDecimal("100"), true, provider.getId()));
+        var first = AccrualEntity.builder().hotel(hotel).reservation(reservation).name("First")
+                .unitPrice(new BigDecimal("60")).quantity(BigDecimal.ONE).amount(new BigDecimal("60"))
+                .serviceDate(java.time.LocalDate.of(2035,1,1)).build();
+        entityManager.persist(first); entityManager.flush();
+        companyFinance.routeNew(java.util.List.of(first));
+        companyFinance.routeNew(java.util.List.of(first));
+        var settings = companyFinance.settings(c, h);
+        assertThat(settings.balance()).isEqualByComparingTo("60");
+        assertThat(settings.availableCredit()).isEqualByComparingTo("40");
+        assertThat(first.getReservation().getId()).isEqualTo(reservation.getId());
+        companyFinance.transfer(c, h, java.util.List.of(first.getId()), true);
+        assertThat(companyFinance.settings(c, h).balance()).isEqualByComparingTo("0");
+        companyFinance.transfer(c, h, java.util.List.of(first.getId()), false);
+        assertThat(companyFinance.transferHistory(c,h)).hasSize(3);
+        assertThat(companyFinance.bookings(c,h,org.springframework.data.domain.PageRequest.of(0,10)).getTotalElements()).isEqualTo(1);
+        var second = AccrualEntity.builder().hotel(hotel).reservation(reservation).name("Second")
+                .unitPrice(new BigDecimal("50")).quantity(BigDecimal.ONE).amount(new BigDecimal("50"))
+                .serviceDate(java.time.LocalDate.of(2035,1,2)).build();
+        entityManager.persist(second); entityManager.flush();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> companyFinance.routeNew(java.util.List.of(second)))
+                .isInstanceOf(com.sirius.sirius.exception.ConflictException.class);
+    }
+
+    @Test
+    @Transactional
+    void companyDirectoryAndHotelTermsRemainIndependent() {
+        when(hotelAccess.canAccessHotel(anyLong())).thenReturn(true);
+        when(hotelAccess.isAdmin()).thenReturn(true);
+        var firstHotel = new HotelEntity(); firstHotel.setHotelName("First company hotel"); entityManager.persist(firstHotel);
+        var secondHotel = new HotelEntity(); secondHotel.setHotelName("Second company hotel"); entityManager.persist(secondHotel);
+        var provider = new LegalEntityEntity(); provider.setFullName("Provider"); provider.setShortName("Provider");
+        provider.setEdrpou("75431829"); provider.setOrganizationalLegalForm(OrganizationalLegalForm.LLC); entityManager.persist(provider);
+        firstHotel.getLegalEntities().add(provider); secondHotel.getLegalEntities().add(provider);
+        var legal = new LegalEntityEntity(); legal.setFullName("Company legal"); legal.setShortName("Company");
+        legal.setEdrpou("75431830"); legal.setOrganizationalLegalForm(OrganizationalLegalForm.LLC); entityManager.persist(legal);
+        entityManager.flush();
+        Long id = companyService.create(new com.sirius.sirius.dto.CompanyRequest(legal.getId())).id();
+        companyService.updateCard(id, new com.sirius.sirius.dto.CompanyFinanceDtos.CardUpdate(
+                "Note", "Commercial", com.sirius.sirius.store.enums.CompanyType.PARTNER, "https://example.com", "uk"));
+        assertThat(companyService.findById(id).legalEntity().fullName()).isEqualTo("Company legal");
+        var first = companyDirectory.saveContact(id, null, firstHotel.getId(),
+                new com.sirius.sirius.dto.CompanyDirectoryDtos.ContactRequest(null, "First", "Contact", "Manager", null, null, true, true));
+        var second = companyDirectory.saveContact(id, null, firstHotel.getId(),
+                new com.sirius.sirius.dto.CompanyDirectoryDtos.ContactRequest(null, "Second", "Contact", null, null, null, true, true));
+        assertThat(companyDirectory.contacts(id)).hasSize(2).filteredOn(c -> c.primaryContact()).extracting(c -> c.id()).containsExactly(second.id());
+        companyDirectory.saveContact(id, first.id(), firstHotel.getId(),
+                new com.sirius.sirius.dto.CompanyDirectoryDtos.ContactRequest(first.profileId(), "First", "Contact", "Manager", null, null, false, false));
+        companyFinance.save(id, firstHotel.getId(), new com.sirius.sirius.dto.CompanyFinanceDtos.SettingsRequest(
+                new BigDecimal("100"), false, provider.getId(), true, new BigDecimal("25"), true, 14, PaymentMethod.BANK_TRANSFER));
+        companyFinance.save(id, secondHotel.getId(), new com.sirius.sirius.dto.CompanyFinanceDtos.SettingsRequest(
+                new BigDecimal("200"), false, provider.getId(), false, BigDecimal.ZERO, false, 30, null));
+        assertThat(companyFinance.settings(id, firstHotel.getId()).prepaymentPercentage()).isEqualByComparingTo("25");
+        assertThat(companyFinance.settings(id, secondHotel.getId()).creditLimit()).isEqualByComparingTo("200");
+        companyBanks.create(legal.getId(), new com.sirius.sirius.dto.BankAccountRequest(
+                "UA213223130000026007233566001", "Bank", "UAH", true, "UNJSUAUK", "First", true));
+        var bank2 = companyBanks.create(legal.getId(), new com.sirius.sirius.dto.BankAccountRequest(
+                "GB82WEST12345698765432", "Bank", "GBP", true, null, "Second", true));
+        assertThat(companyBanks.list(legal.getId())).hasSize(2).filteredOn(a -> a.primary()).extracting(a -> a.id()).containsExactly(bank2.id());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> companyBanks.create(legal.getId(),
+                new com.sirius.sirius.dto.BankAccountRequest("UA123", "Bank", "UAH", true)))
+                .isInstanceOf(com.sirius.sirius.exception.ValidationException.class);
+        companyService.deactivate(id);
+        entityManager.flush(); entityManager.clear();
+        assertThat(companyService.findById(id).active()).isFalse();
+        assertThat(companyDirectory.contacts(id)).hasSize(2);
+        assertThat(companyBanks.list(legal.getId())).hasSize(2);
     }
 
     private com.sirius.sirius.store.entity.billing.AccrualTaxEntity documentTax(AccrualEntity accrual) {
